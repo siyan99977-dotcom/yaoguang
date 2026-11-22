@@ -74,6 +74,7 @@
     drawerBackdrop: $('drawerBackdrop'),
     sessionList: $('sessionList'),
     sessionSearch: $('sessionSearch'),
+    sessionCount: $('sessionCount'),
     newChatBtn: $('newChatBtn'),
     toast: $('toast'),
     toastText: $('toastText'),
@@ -1112,6 +1113,7 @@
 
   function renderSessionList() {
     els.sessionList.innerHTML = '';
+    els.sessionCount.textContent = state.sessions.length + ' 个对话';
 
     var query = (els.sessionSearch.value || '').trim().toLowerCase();
     var list = state.sessions.slice();
@@ -1152,7 +1154,12 @@
 
       var time = document.createElement('div');
       time.className = 'session-time';
-      time.textContent = relativeTime(session.updatedAt);
+      time.appendChild(document.createTextNode(relativeTime(session.updatedAt)));
+      var sep = document.createElement('span');
+      sep.className = 'dot-sep';
+      time.appendChild(sep);
+      var count = (session.messages || []).length;
+      time.appendChild(document.createTextNode(count + ' 条'));
 
       main.appendChild(name);
       main.appendChild(time);

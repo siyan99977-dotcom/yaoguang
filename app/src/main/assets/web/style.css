@@ -40,6 +40,10 @@
   --code-bg: #f9fafb;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", "PingFang SC", sans-serif;
   --ease: cubic-bezier(.4, 0, .2, 1);
+  --radius-xl: 26px;
+  --radius-l: 22px;
+  --radius-m: 14px;
+  --radius-s: 10px;
 }
 
 html[data-theme="dark"] {
@@ -377,7 +381,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   flex: 0 0 auto;
   margin: 0 16px 4px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   background: var(--error-bg);
   color: var(--error);
   font-size: 13px;
@@ -589,6 +593,8 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   inset: 0;
   z-index: 40;
   background: rgba(0, 0, 0, .32);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   opacity: 0;
   pointer-events: none;
   transition: opacity .25s var(--ease);
@@ -598,19 +604,20 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 
 .sheet {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
   z-index: 50;
-  max-height: 88%;
+  max-height: 86%;
   display: flex;
   flex-direction: column;
   padding: 8px 16px 16px;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
   background: var(--bg);
-  box-shadow: var(--shadow-sheet);
-  transform: translateY(100%);
-  transition: transform .32s cubic-bezier(.32, .72, 0, 1);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .24);
+  transform: translateY(calc(100% + 16px));
+  transition: transform .34s cubic-bezier(.32, .72, 0, 1);
 }
 
 .sheet.open { transform: none; }
@@ -716,7 +723,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--border-l3);
-  border-radius: 10px;
+  border-radius: var(--radius-s);
   outline: 0;
   background: transparent;
   color: var(--text);
@@ -912,21 +919,52 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 
 .drawer {
   position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
+  top: 8px;
+  left: 8px;
+  bottom: 8px;
   z-index: 60;
-  width: min(80%, 320px);
+  width: min(84%, 336px);
   display: flex;
   flex-direction: column;
-  padding: 12px 10px 8px;
+  padding: 14px 10px 10px;
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
   background: var(--sidebar);
-  transform: translateX(-102%);
-  transition: transform .32s cubic-bezier(.32, .72, 0, 1);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .22), 0 2px 8px rgba(0, 0, 0, .06);
+  transform: translateX(calc(-100% - 24px));
+  transition: transform .34s cubic-bezier(.32, .72, 0, 1);
   will-change: transform;
 }
 
+html[data-theme="dark"] .drawer {
+  background: rgba(30, 30, 34, .92);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+html[data-theme="light"] .drawer {
+  background: rgba(250, 251, 252, .94);
+}
+
 .drawer.open { transform: none; }
+
+.drawer-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 10px 12px;
+}
+
+.drawer-brand {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: var(--text);
+}
+
+.drawer-count {
+  font-size: 10px;
+  color: var(--text-3);
+}
 
 .drawer-head { padding: 0 2px 10px; }
 
@@ -935,10 +973,10 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 42px;
+  height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -979,17 +1017,30 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 }
 
 .session {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 9px 8px 9px 12px;
-  border-radius: 12px;
+  padding: 10px 8px 10px 14px;
+  border-radius: var(--radius-m);
   cursor: pointer;
   transition: background-color .2s var(--ease);
 }
 
 .session:active { background: var(--sidebar-hover); }
 .session.active { background: var(--sidebar-active); }
+
+.session.active::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--brand);
+  transform: translateY(-50%);
+}
 
 .session-main { flex: 1; min-width: 0; }
 
@@ -1003,9 +1054,20 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 }
 
 .session-time {
-  margin-top: 2px;
+  margin-top: 3px;
   font-size: 10px;
   color: var(--text-3);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.session-time .dot-sep {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--text-3);
+  opacity: .6;
 }
 
 .session-del {
@@ -1137,7 +1199,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 .code-block {
   margin: 8px 0 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   overflow: hidden;
   background: var(--code-bg);
 }
@@ -1209,10 +1271,10 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 .drawer-search input {
   display: block;
   width: 100%;
-  height: 36px;
+  height: 38px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-s);
   outline: 0;
   background: var(--bg);
   color: var(--text);
@@ -1261,7 +1323,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   flex: 0 0 auto;
   width: 64px;
   height: 64px;
-  border-radius: 14px;
+  border-radius: var(--radius-m);
   overflow: hidden;
   border: 1px solid var(--border);
   background: var(--inline-code);
@@ -1377,7 +1439,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 .msg.user .bubble-images img {
   max-width: 140px;
   max-height: 180px;
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   border: 1px solid var(--border);
   display: block;
   object-fit: cover;
@@ -1432,7 +1494,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 .summary-card {
   margin: 0 0 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-m);
   background: var(--inline-code);
   overflow: hidden;
 }
