@@ -1895,3 +1895,81 @@ html[data-theme="light"] .drawer {
 
 .about-list a:active,
 .about-section a:active { text-decoration: underline; }
+
+/* ---------- 文件附件 ---------- */
+
+.file-picker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.attachment.file {
+  width: auto;
+  max-width: 190px;
+  height: 64px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--inline-code);
+}
+
+.attachment.file .file-icon {
+  flex: 0 0 auto;
+  color: var(--brand-text);
+  display: grid;
+  place-items: center;
+}
+
+.attachment.file .file-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.attachment.file .file-name {
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment.file .file-size {
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.bubble-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.file-pill .file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

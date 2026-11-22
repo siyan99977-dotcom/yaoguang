@@ -3,7 +3,7 @@
 > 神羽系列独立子项目 · 北斗第七星
 > 桂棹兮兰桨，击空明兮溯流光；渺渺兮予怀，望美人兮天一方
 
-版本：**1.2.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
+版本：**1.2.1** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
 
 ---
 
@@ -45,6 +45,7 @@ APK 也因此从 8.2 MB 降到 **2.1 MB**。
 - **两套 UI**：浅色 / 深色，配色与规格移植自 DeepSeek 官方开源前端 [chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）
   - 顶栏太阳/月亮 SVG 旋转交叉过渡，一键切换；设置里可选「跟随系统 / 浅色 / 深色」
   - 主题用 CSS 变量 + `data-theme` 属性切换，颜色平滑过渡
+- **附件上传**：图片走 canvas 压缩后内联发送；文档（PDF/Word/PPT/文本/表格等）上传到官方 Files API（`POST /files`，PDF/Word/PPT 用 `text_recognition` 解析），聊天请求以 `file_id` 引用；选文件走 WebView 标准文件选择器（`onShowFileChooser`），不再依赖自定义桥
 - **原创吉祥物「瑶光小鲸」**：本项目手绘矢量图（仅以鲸鱼为原型，无官方标识），已设为应用图标；设置里新增「关于与致谢」整页，含许可证、第三方致谢与免责声明
 - **浅色玻璃修复**：内容区加了环境光渐变，浅色模式下磨砂玻璃终于有东西可折射；玻璃本体更透、高光更强
 - **联网搜索**：输入框上方「智能搜索」开关，开启后请求声明官方服务端工具 `deepseek_web_search` / `deepseek_read_url`，模型自行决定是否联网；流式解析 `server_tool_event` 显示「正在搜索…/已阅读」，回答下方给出可点击的「参考来源」卡片

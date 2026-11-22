@@ -42,6 +42,8 @@
     currentId: loadCurrentId(),
     models: loadModelsCache(),
     pendingImages: [],
+    pendingFiles: [],
+    uploading: false,
     sending: false,
     compacting: false,
     controller: null,
@@ -63,6 +65,7 @@
     settingsBtn: $('settingsBtn'),
     menuBtn: $('menuBtn'),
     attachBtn: $('attachBtn'),
+    filePicker: $('filePicker'),
     attachments: $('attachments'),
     contextLine: $('contextLine'),
     contextText: $('contextText'),
@@ -373,16 +376,19 @@
     var ok = supportsImages();
     els.attachBtn.disabled = !ok;
     els.attachBtn.title = ok ? '添加图片' : '当前模型不支持图片';
-    if (!ok && state.pendingImages.length) {
+    if (!ok && (state.pendingImages.length || state.pendingFiles.length)) {
       state.pendingImages = [];
+      state.pendingFiles = [];
       renderAttachments();
     }
   }
 
   function updateSendButton() {
     var hasText = els.input.value.trim().length > 0;
-    var hasImages = state.pendingImages.length > 0;
-    els.sendBtn.disabled = state.compacting ? true : (!(hasText || hasImages) && !state.sending);
+    var hasAttachments = state.pendingImages.length + state.pendingFiles.length > 0;
+    els.sendBtn.disabled = state.compacting || state.uploading
+      ? true
+      : (!(hasText || hasAttachments) && !state.sending);
     els.sendBtn.classList.toggle('sending', state.sending);
     els.sendBtn.setAttribute('aria-label', state.sending ? '停止' : '发送');
   }
@@ -972,6 +978,13 @@
     var bubble = document.createElement('div');
     bubble.className = 'bubble';
 
+    if (message.files && message.files.length) {
+      var filesRow = document.createElement('div');
+      filesRow.className = 'bubble-files';
+      message.files.forEach(function (file) { filesRow.appendChild(makeFilePill(file)); });
+      bubble.appendChild(filesRow);
+    }
+
     if (message.images && message.images.length) {
       var gallery = document.createElement('div');
       gallery.className = 'bubble-images';
@@ -1168,18 +1181,79 @@
     updateContextBar();
   }
 
-  /* ---------------- 图片 ---------------- */
+  /* ---------------- 附件（图片 / 文件） ---------------- */
+
+  var FILE_ICON_SVG = '<svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/></svg>';
+
+  function formatSize(bytes) {
+    if (!bytes && bytes !== 0) return '';
+    if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB';
+    return bytes + ' B';
+  }
+
+  function readAsDataURL(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error('读取失败')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function downscaleImage(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var max = 1280;
+          var scale = Math.min(1, max / Math.max(img.width, img.height));
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          var data = canvas.toDataURL('image/jpeg', 0.82);
+          URL.revokeObjectURL(url);
+          resolve(data);
+        } catch (e) {
+          URL.revokeObjectURL(url);
+          readAsDataURL(file).then(resolve, function () { resolve(''); });
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        readAsDataURL(file).then(resolve, function () { resolve(''); });
+      };
+      img.src = url;
+    });
+  }
+
+  function documentPurpose(name) {
+    var ext = (String(name).split('.').pop() || '').toLowerCase();
+    if (['pdf', 'doc', 'docx', 'ppt', 'pptx'].indexOf(ext) >= 0) return 'text_recognition';
+    return 'user_data';
+  }
+
+  function attachmentCount() {
+    return state.pendingImages.length + state.pendingFiles.length;
+  }
 
   function renderAttachments() {
     els.attachments.innerHTML = '';
-    els.attachments.hidden = state.pendingImages.length === 0;
+    var total = attachmentCount();
+    els.attachments.hidden = total === 0;
+
     state.pendingImages.forEach(function (img, index) {
       var wrap = document.createElement('div');
       wrap.className = 'attachment';
 
       var el = document.createElement('img');
       el.src = img.dataUrl;
-      el.alt = '待发送图片';
+      el.alt = img.name || '待发送图片';
+      el.addEventListener('click', function () { openImagePreview(img.dataUrl); });
 
       var rm = document.createElement('button');
       rm.type = 'button';
@@ -1195,6 +1269,45 @@
       wrap.appendChild(rm);
       els.attachments.appendChild(wrap);
     });
+
+    state.pendingFiles.forEach(function (file, index) {
+      var wrap = document.createElement('div');
+      wrap.className = 'attachment file';
+
+      var icon = document.createElement('span');
+      icon.className = 'file-icon';
+      icon.innerHTML = FILE_ICON_SVG;
+
+      var meta = document.createElement('div');
+      meta.className = 'file-meta';
+
+      var name = document.createElement('span');
+      name.className = 'file-name';
+      name.textContent = file.name;
+
+      var size = document.createElement('span');
+      size.className = 'file-size';
+      size.textContent = file.fileId ? '已上传' : formatSize(file.size);
+
+      meta.appendChild(name);
+      meta.appendChild(size);
+
+      var rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'remove';
+      rm.textContent = '×';
+      rm.addEventListener('click', function () {
+        state.pendingFiles.splice(index, 1);
+        renderAttachments();
+        updateSendButton();
+      });
+
+      wrap.appendChild(icon);
+      wrap.appendChild(meta);
+      wrap.appendChild(rm);
+      els.attachments.appendChild(wrap);
+    });
+
     updateSendButton();
   }
 
@@ -1208,45 +1321,153 @@
     document.body.appendChild(mask);
   }
 
-  function pickImage() {
-    if (state.sending) return;
-    if (!supportsImages()) {
-      showError('当前模型不支持图片，切到 deepseek-flash 试试');
-      return;
-    }
-    if (state.pendingImages.length >= MAX_IMAGES_PER_MESSAGE) {
-      showError('单条消息最多 ' + MAX_IMAGES_PER_MESSAGE + ' 张图片');
-      return;
-    }
-    if (window.Android && window.Android.pickImage) {
-      window.Android.pickImage();
-      return;
-    }
-    // 浏览器预览回退
-    var input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = function () {
-      var file = input.files && input.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        state.pendingImages.push({ dataUrl: reader.result });
-        renderAttachments();
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
+  function openPicker() {
+    if (state.sending || state.compacting || state.uploading) return;
+    if (els.filePicker) els.filePicker.click();
   }
 
-  window.__onImagePicked = function (dataUrl) {
-    if (dataUrl) {
-      state.pendingImages.push({ dataUrl: dataUrl });
-      renderAttachments();
+  function processPickedFile(file) {
+    if (!file) return;
+    if (attachmentCount() >= 6) {
+      showError('最多 6 个附件');
+      return;
     }
+
+    var isImage = (file.type || '').indexOf('image/') === 0;
+    if (isImage) {
+      if (!supportsImages()) {
+        showError('当前模型不支持图片，切到 deepseek-flash 试试');
+        return;
+      }
+      downscaleImage(file).then(function (dataUrl) {
+        if (!dataUrl) { showError('图片读取失败'); return; }
+        state.pendingImages.push({ dataUrl: dataUrl, name: file.name });
+        renderAttachments();
+      });
+      return;
+    }
+
+    if (!supportsImages()) {
+      showError('文件上传需要 deepseek-flash 模型');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showError(file.name + ' 超过 10 MB，暂不支持');
+      return;
+    }
+
+    readAsDataURL(file).then(function (dataUrl) {
+      var base64 = String(dataUrl).split(',')[1] || '';
+      state.pendingFiles.push({
+        name: file.name,
+        size: file.size,
+        mime: file.type || 'application/octet-stream',
+        base64: base64,
+        purpose: documentPurpose(file.name),
+        fileId: null
+      });
+      renderAttachments();
+    }).catch(function () { showError('文件读取失败'); });
+  }
+
+  function handlePickedFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    Array.prototype.forEach.call(fileList, processPickedFile);
+  }
+
+  /* ---- 上传到 Files API ---- */
+
+  var uploadCallbacks = {};
+  var uploadSeq = 0;
+
+  window.__onFileUploaded = function (callbackId, fileId) {
+    var callbacks = uploadCallbacks[callbackId];
+    if (!callbacks) return;
+    delete uploadCallbacks[callbackId];
+    callbacks.resolve(fileId);
   };
-  window.__onImagePickCancelled = function () { /* 用户取消 */ };
-  window.__onImagePickError = function (message) { showError(message || '图片读取失败'); };
+
+  window.__onFileUploadError = function (callbackId, message) {
+    var callbacks = uploadCallbacks[callbackId];
+    if (!callbacks) return;
+    delete uploadCallbacks[callbackId];
+    callbacks.reject(new Error(message || '上传失败'));
+  };
+
+  function uploadFileNative(file) {
+    return new Promise(function (resolve, reject) {
+      var callbackId = 'u' + (++uploadSeq);
+      var timer = setTimeout(function () {
+        if (uploadCallbacks[callbackId]) {
+          delete uploadCallbacks[callbackId];
+          reject(new Error('上传超时'));
+        }
+      }, 180000);
+
+      uploadCallbacks[callbackId] = {
+        resolve: function (fileId) { clearTimeout(timer); resolve(fileId); },
+        reject: function (err) { clearTimeout(timer); reject(err); }
+      };
+
+      try {
+        window.Android.uploadFile(JSON.stringify({
+          callbackId: callbackId,
+          url: state.settings.baseUrl.trim().replace(/\/+$/, '') + '/files',
+          auth: 'Bearer ' + state.settings.apiKey.trim(),
+          filename: file.name,
+          mime: file.mime,
+          purpose: file.purpose,
+          data: file.base64
+        }));
+      } catch (e) {
+        clearTimeout(timer);
+        delete uploadCallbacks[callbackId];
+        reject(e);
+      }
+    });
+  }
+
+  async function uploadPendingFiles() {
+    var pending = state.pendingFiles.filter(function (file) { return !file.fileId; });
+    if (!pending.length) return true;
+    if (!(window.Android && window.Android.uploadFile)) {
+      showError('当前环境不支持文件上传');
+      return false;
+    }
+
+    state.uploading = true;
+    updateSendButton();
+    showToast('正在上传 ' + pending.length + ' 个文件…');
+    try {
+      for (var i = 0; i < pending.length; i++) {
+        var file = pending[i];
+        file.fileId = await uploadFileNative(file);
+        file.base64 = '';
+        renderAttachments();
+      }
+      return true;
+    } catch (e) {
+      showError('文件上传失败：' + ((e && e.message) || '未知错误'));
+      return false;
+    } finally {
+      state.uploading = false;
+      updateSendButton();
+    }
+  }
+
+  function makeFilePill(file) {
+    var pill = document.createElement('span');
+    pill.className = 'file-pill';
+    var icon = document.createElement('span');
+    icon.className = 'file-icon';
+    icon.innerHTML = FILE_ICON_SVG;
+    var name = document.createElement('span');
+    name.className = 'file-name';
+    name.textContent = file.name || '文件';
+    pill.appendChild(icon);
+    pill.appendChild(name);
+    return pill;
+  }
 
   /* ---------------- 会话抽屉 ---------------- */
 
@@ -1451,10 +1672,14 @@
     session.messages.forEach(function (m) {
       if (m.role === 'user') {
         var images = m.images || [];
-        if (images.length) {
-          var parts = [{ type: 'text', text: m.content || '请描述这张图片' }];
+        var files = m.files || [];
+        if (images.length || files.length) {
+          var parts = [{ type: 'text', text: m.content || '请查看我上传的内容' }];
           images.forEach(function (src) {
             parts.push({ type: 'image_url', image_url: { url: src } });
+          });
+          files.forEach(function (file) {
+            if (file.fileId) parts.push({ type: 'file', file_id: file.fileId });
           });
           out.push({ role: 'user', content: parts });
         } else if (m.content) {
@@ -1731,7 +1956,7 @@
   async function send() {
     var text = els.input.value.trim();
     var images = state.pendingImages.map(function (img) { return img.dataUrl; });
-    if ((!text && !images.length) || state.sending) return;
+    if ((!text && !images.length && !state.pendingFiles.length) || state.sending) return;
 
     if (!state.settings.apiKey) {
       showError('先去「设置」里填 API Key');
@@ -1740,9 +1965,20 @@
     }
 
     closeDrawer();
+
+    if (state.pendingFiles.length) {
+      var uploaded = await uploadPendingFiles();
+      if (!uploaded) return;
+    }
+
+    var files = state.pendingFiles.map(function (file) {
+      return { fileId: file.fileId, name: file.name, size: file.size };
+    });
+
     els.input.value = '';
     autosize();
     state.pendingImages = [];
+    state.pendingFiles = [];
     renderAttachments();
 
     var session = currentSession();
@@ -1754,6 +1990,7 @@
 
     var message = { role: 'user', content: text, ts: Date.now() };
     if (images.length) message.images = images;
+    if (files.length) message.files = files;
     session.messages.push(message);
     session.updatedAt = Date.now();
     trimMessages(session);
@@ -1790,6 +2027,9 @@
 
     els.input.value = m.content || '';
     state.pendingImages = (m.images || []).map(function (src) { return { dataUrl: src }; });
+    state.pendingFiles = (m.files || []).map(function (file) {
+      return { name: file.name, size: file.size, mime: '', base64: '', purpose: 'user_data', fileId: file.fileId };
+    });
     renderAttachments();
     autosize();
     renderCurrent();
@@ -2011,7 +2251,14 @@
     else send();
   });
 
-  els.attachBtn.addEventListener('click', pickImage);
+  els.attachBtn.addEventListener('click', openPicker);
+
+  if (els.filePicker) {
+    els.filePicker.addEventListener('change', function () {
+      handlePickedFiles(els.filePicker.files);
+      els.filePicker.value = '';
+    });
+  }
 
   els.compactBtn.addEventListener('click', function () {
     var session = currentSession();
@@ -2164,7 +2411,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.2.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   applyTheme();

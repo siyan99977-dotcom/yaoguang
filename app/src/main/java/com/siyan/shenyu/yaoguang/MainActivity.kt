@@ -17,6 +17,8 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.Gravity
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -26,11 +28,13 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.ActivityResultLauncher
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -84,6 +88,28 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+
+    /** 网页 <input type=file> 的选择结果回填 */
+    private val fileChooserLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val callback = pendingFileCallback
+            pendingFileCallback = null
+            if (callback == null) return@registerForActivityResult
+            val data = result.data
+            if (result.resultCode == RESULT_OK && data != null) {
+                val clip = data.clipData
+                val uris = if (clip != null && clip.itemCount > 0) {
+                    (0 until clip.itemCount).map { clip.getItemAt(it).uri }
+                } else {
+                    listOfNotNull(data.data)
+                }
+                callback.onReceiveValue(uris.toTypedArray())
+            } else {
+                callback.onReceiveValue(null)
+            }
+        }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DARK, false)
@@ -123,6 +149,29 @@ class MainActivity : ComponentActivity() {
                 @Suppress("DEPRECATION")
                 offscreenPreRaster = true
             }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?,
+                ): Boolean {
+                    pendingFileCallback?.onReceiveValue(null)
+                    pendingFileCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        fileChooserLauncher.launch(intent)
+                        true
+                    } catch (e: Exception) {
+                        pendingFileCallback = null
+                        false
+                    }
+                }
+            }
+
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
@@ -267,6 +316,48 @@ class MainActivity : ComponentActivity() {
             streamCall = null
         }
 
+        /** 上传文件到 DeepSeek Files API，返回 file_id */
+        @JavascriptInterface
+        fun uploadFile(payload: String) {
+            val json = JSONObject(payload)
+            val callbackId = json.getString("callbackId")
+            val url = json.getString("url")
+            val auth = json.optString("auth")
+            val filename = json.optString("filename", "file")
+            val mime = json.optString("mime", "application/octet-stream")
+            val purpose = json.optString("purpose", "user_data")
+            val base64 = json.getString("data")
+
+            Thread {
+                try {
+                    val bytes = Base64.decode(base64, Base64.DEFAULT)
+                    val body = MultipartBody.Builder()
+                        .setType(MultipartBody.FORM)
+                        .addFormDataPart("purpose", purpose)
+                        .addFormDataPart("file", filename, bytes.toRequestBody(mime.toMediaType()))
+                        .build()
+                    val request = Request.Builder()
+                        .url(url)
+                        .header("Authorization", auth)
+                        .post(body)
+                        .build()
+
+                    streamClient.newCall(request).execute().use { response ->
+                        val text = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            postFileError(callbackId, "HTTP ${response.code} ${text.take(300)}".trim())
+                        } else {
+                            val id = JSONObject(text).optString("id")
+                            if (id.isBlank()) postFileError(callbackId, "上传响应缺少 file id")
+                            else postFileUploaded(callbackId, id)
+                        }
+                    }
+                } catch (e: Exception) {
+                    postFileError(callbackId, e.message ?: "上传失败")
+                }
+            }.start()
+        }
+
         @JavascriptInterface
         fun pickImage() {
             runOnUiThread {
@@ -308,6 +399,24 @@ class MainActivity : ComponentActivity() {
                     .putBoolean(KEY_DARK, dark)
                     .apply()
             }
+        }
+    }
+
+    private fun postFileUploaded(callbackId: String, fileId: String) {
+        webView.post {
+            callJs(
+                "window.__onFileUploaded && window.__onFileUploaded(" +
+                    JSONObject.quote(callbackId) + "," + JSONObject.quote(fileId) + ")"
+            )
+        }
+    }
+
+    private fun postFileError(callbackId: String, message: String) {
+        webView.post {
+            callJs(
+                "window.__onFileUploadError && window.__onFileUploadError(" +
+                    JSONObject.quote(callbackId) + "," + JSONObject.quote(message) + ")"
+            )
         }
     }
 
