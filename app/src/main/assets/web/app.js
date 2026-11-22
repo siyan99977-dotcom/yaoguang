@@ -1891,7 +1891,6 @@
         backdrop.classList.remove('open');
       }
 
-      // 清掉内联，让 class 的过渡把剩余位移收尾
       drawer.style.transform = '';
       backdrop.style.opacity = '';
       tracking = false;
@@ -1900,15 +1899,12 @@
       offset = 0;
     }
 
+    /* 左边缘向右拖：拉出抽屉 */
     document.addEventListener('touchstart', function (event) {
       if (event.touches.length !== 1 || pagesOpen()) return;
       var x = event.touches[0].clientX;
-      var y = event.touches[0].clientY;
-      if (!drawer.classList.contains('open')) {
-        if (x <= 30) begin('open', x, y);
-      } else if (x < width + 40) {
-        begin('close', x, y);
-      }
+      if (drawer.classList.contains('open')) return;
+      if (x <= 32) begin('open', x, event.touches[0].clientY);
     }, { passive: true });
 
     document.addEventListener('touchmove', function (event) {
@@ -1919,28 +1915,20 @@
 
       if (!horizontal) {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.2) {
-          horizontal = true;
-        } else {
-          reset();
-          return;
-        }
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) horizontal = true;
+        else { reset(); return; }
       }
 
       event.preventDefault();
-      if (mode === 'open') {
-        offset = Math.max(-(width + 24), Math.min(0, -(width + 24) + dx));
-      } else {
-        offset = Math.min(0, dx);
-      }
+      offset = Math.max(-(width + 24), Math.min(0, -(width + 24) + dx));
       drawer.style.transform = 'translateX(' + offset + 'px)';
       backdrop.style.opacity = String(Math.max(0, Math.min(1, 1 + offset / width)));
     }, { passive: false });
 
     document.addEventListener('touchend', settle);
-    document.addEventListener('touchcancel', settle);
+    document.addEventListener('touchcancel', reset);
 
-    /* ---- 在聊天内容区向左滑，抽屉从左侧滑入 ---- */
+    /* 聊天区从左往右滑：抽屉跟手展开 */
     var swipe = null;
 
     function swipeStart(event) {
@@ -1960,7 +1948,7 @@
         return;
       }
       var touch = event.touches[0];
-      if (touch.clientX <= 32) return; // 左边缘交给拖拽手势
+      if (touch.clientX <= 32) return; // 左边缘交给上面那套
       width = drawer.getBoundingClientRect().width || 320;
       swipe = { x: touch.clientX, y: touch.clientY, time: Date.now(), active: true, horizontal: false };
     }
@@ -1977,8 +1965,8 @@
         else { swipe.active = false; return; }
       }
 
-      if (dx < 0) {
-        var reveal = Math.min(width * 0.42, Math.abs(dx) * 0.7);
+      if (dx > 0) {
+        var reveal = Math.min(width * 0.55, dx * 0.8);
         drawer.classList.add('dragging');
         backdrop.classList.add('dragging');
         backdrop.classList.add('open');
@@ -1998,7 +1986,7 @@
 
       if (!horizontal) return;
 
-      var shouldOpen = dx < -70 || (elapsed < 420 && dx < -42 && dy < 120);
+      var shouldOpen = dx > 70 || (elapsed < 420 && dx > 42 && dy < 120);
 
       drawer.classList.remove('dragging');
       backdrop.classList.remove('dragging');
@@ -2017,6 +2005,53 @@
       backdrop.classList.remove('dragging');
       drawer.style.transform = '';
       backdrop.style.opacity = '';
+    });
+  }
+
+  /* 整页右滑返回（设置 / 关于） */
+  function setupPageSwipe(page, closeFn) {
+    if (!page) return;
+    var swipe = null;
+
+    page.addEventListener('touchstart', function (event) {
+      if (event.touches.length !== 1) { swipe = null; return; }
+      swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, active: true };
+    }, { passive: true });
+
+    page.addEventListener('touchmove', function (event) {
+      if (!swipe || !swipe.active) return;
+      var dx = event.touches[0].clientX - swipe.x;
+      var dy = event.touches[0].clientY - swipe.y;
+
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.2) { swipe.active = false; return; }
+      if (dx <= 0) return;
+
+      event.preventDefault();
+      page.classList.add('dragging');
+      page.style.transform = 'translateX(' + dx + 'px)';
+    }, { passive: false });
+
+    function end(event) {
+      if (!swipe || !swipe.active) { swipe = null; return; }
+      var dx = event.changedTouches[0].clientX - swipe.x;
+      var dy = Math.abs(event.changedTouches[0].clientY - swipe.y);
+      swipe = null;
+      page.classList.remove('dragging');
+
+      if (dx > 80 && dy < 120) {
+        closeFn();
+        requestAnimationFrame(function () { page.style.transform = ''; });
+      } else {
+        page.style.transform = '';
+      }
+    }
+
+    page.addEventListener('touchend', end);
+    page.addEventListener('touchcancel', function () {
+      page.classList.remove('dragging');
+      page.style.transform = '';
+      swipe = null;
     });
   }
 
@@ -2869,10 +2904,12 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.5';
+  var APP_VERSION = '1.2.6';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
+  setupPageSwipe(els.settingsPage, function () { closeSettings(true); });
+  setupPageSwipe(els.aboutPage, function () { closeAbout(); });
 
   applyTheme();
   autosize();

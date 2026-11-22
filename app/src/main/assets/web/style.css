@@ -1567,6 +1567,7 @@ html[data-theme="light"] .drawer {
 }
 
 .page.open { transform: none; }
+.page.dragging { transition: none; }
 
 .page-head {
   flex: 0 0 auto;
