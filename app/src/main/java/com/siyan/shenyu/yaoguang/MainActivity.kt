@@ -474,25 +474,49 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (sessions.length() == 0) throw IllegalStateException("没有可导入的会话")
+                    sendImportPayload(sessions)
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onImportError && window.__onImportError(" +
+                                JSONObject.quote(e.message ?: "导入失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
 
-                    val payload = sessions.toString()
-                    val chunkSize = 180_000
-                    var index = 0
-                    var chunkIndex = 0
-                    while (index < payload.length) {
-                        val end = minOf(index + chunkSize, payload.length)
-                        val chunk = payload.substring(index, end)
-                        val i = chunkIndex
-                        webView.post {
-                            callJs(
-                                "window.__onImportChunk && window.__onImportChunk(" +
-                                    "$i," + JSONObject.quote(chunk) + ")"
+        /** 从公开分享链接导入单个对话 */
+        @JavascriptInterface
+        fun importShare(input: String) {
+            Thread {
+                try {
+                    val shareId = parseShareId(input)
+                    val url = "https://chat.deepseek.com/api/v0/share/content?share_id=" +
+                        java.net.URLEncoder.encode(shareId, "UTF-8")
+                    val request = Request.Builder()
+                        .url(url)
+                        .header("Accept", "application/json")
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                        )
+                        .get()
+                        .build()
+
+                    streamClient.newCall(request).execute().use { response ->
+                        val body = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            throw IllegalStateException(
+                                if (response.code == 429) "请求过于频繁（429），稍后再试"
+                                else "分享接口返回 HTTP ${response.code}"
                             )
                         }
-                        index = end
-                        chunkIndex++
+                        val session = convertSharePayload(JSONObject(body))
+                        val sessions = JSONArray().put(session)
+                        sendImportPayload(sessions)
                     }
-                    webView.post { callJs("window.__onImportDone && window.__onImportDone()") }
                 } catch (e: Exception) {
                     webView.post {
                         callJs(
@@ -740,6 +764,137 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun sendImportPayload(sessions: JSONArray) {
+        val payload = sessions.toString()
+        val chunkSize = 180_000
+        var index = 0
+        var chunkIndex = 0
+        while (index < payload.length) {
+            val end = minOf(index + chunkSize, payload.length)
+            val chunk = payload.substring(index, end)
+            val i = chunkIndex
+            webView.post {
+                callJs(
+                    "window.__onImportChunk && window.__onImportChunk(" +
+                        "$i," + JSONObject.quote(chunk) + ")"
+                )
+            }
+            index = end
+            chunkIndex++
+        }
+        webView.post { callJs("window.__onImportDone && window.__onImportDone()") }
+    }
+
+    private fun parseShareId(input: String): String {
+        val text = input.trim()
+        if (Regex("^[A-Za-z0-9_-]{6,64}$").matches(text)) return text
+
+        val withScheme = if (text.startsWith("http://", true) || text.startsWith("https://", true)) {
+            text
+        } else {
+            "https://$text"
+        }
+        val uri = runCatching { Uri.parse(withScheme) }.getOrNull()
+            ?: throw IllegalStateException("链接格式不正确")
+        if (uri.host != "chat.deepseek.com") {
+            throw IllegalStateException("只支持 chat.deepseek.com/share/<id> 链接")
+        }
+        val segments = uri.pathSegments ?: emptyList()
+        val shareIndex = segments.indexOf("share")
+        val id = when {
+            shareIndex >= 0 && shareIndex + 1 < segments.size -> segments[shareIndex + 1]
+            else -> segments.firstOrNull()
+        }
+        if (id.isNullOrBlank() || !Regex("^[A-Za-z0-9_-]{6,64}$").matches(id)) {
+            throw IllegalStateException("链接里找不到分享 ID")
+        }
+        return id
+    }
+
+    private fun convertSharePayload(payload: JSONObject): JSONObject {
+        if (payload.optInt("code", -1) != 0) {
+            throw IllegalStateException("分享接口返回错误：${payload.optString("msg", payload.optString("message"))}")
+        }
+        val biz = payload.optJSONObject("data")?.optJSONObject("biz_data")
+            ?: throw IllegalStateException("分享内容为空（可能已过期或未公开）")
+        val messagesArray = biz.optJSONArray("messages")
+            ?: throw IllegalStateException("分享里没有消息")
+
+        val nodes = LinkedHashMap<String, JSONObject>()
+        for (i in 0 until messagesArray.length()) {
+            val node = messagesArray.optJSONObject(i) ?: continue
+            val id = node.optString("message_id")
+            if (id.isNotEmpty()) nodes[id] = node
+        }
+        if (nodes.isEmpty()) throw IllegalStateException("分享里没有可读消息")
+
+        // 选择 root → 最深叶子 的那条分支
+        var bestChain: List<String> = emptyList()
+        for (startId in nodes.keys) {
+            val chain = ArrayList<String>()
+            var current: String? = startId
+            var guard = 0
+            while (!current.isNullOrBlank() && nodes.containsKey(current) && guard++ < 20000) {
+                chain.add(current!!)
+                val parent = nodes[current]!!.optString("parent_id", "")
+                if (parent.isBlank() || parent == current) break
+                current = parent
+            }
+            chain.reverse()
+            if (chain.size > bestChain.size) bestChain = chain
+        }
+
+        val outMessages = JSONArray()
+        var firstTs = 0L
+        var lastTs = 0L
+
+        bestChain.forEach { id ->
+            val node = nodes[id]!!
+            val role = node.optString("role")
+            val status = node.optString("status")
+            val fragments = node.optJSONArray("fragments")
+            val content = StringBuilder()
+            val think = StringBuilder()
+            var seconds: Int? = null
+
+            if (fragments != null) {
+                for (i in 0 until fragments.length()) {
+                    val fragment = fragments.optJSONObject(i) ?: continue
+                    when (fragment.optString("type")) {
+                        "REQUEST", "RESPONSE" -> content.append(fragment.optString("content"))
+                        "THINK" -> {
+                            think.append(fragment.optString("content"))
+                            val elapsed = fragment.optDouble("elapsed_secs", 0.0)
+                            if (elapsed > 0 && seconds == null) seconds = elapsed.toInt()
+                        }
+                    }
+                }
+            }
+
+            val ts = (node.optDouble("inserted_at", 0.0) * 1000).toLong()
+            if (firstTs == 0L && ts > 0) firstTs = ts
+            if (ts > 0) lastTs = ts
+
+            if (role == "ASSISTANT" && status == "CONTENT_FILTER") return@forEach
+            if (content.isEmpty() && think.isEmpty()) return@forEach
+
+            val message = JSONObject()
+                .put("role", if (role == "USER") "user" else "assistant")
+                .put("content", content.toString())
+            if (think.isNotEmpty()) message.put("reasoning", think.toString())
+            if (seconds != null) message.put("seconds", seconds)
+            outMessages.put(message)
+        }
+
+        if (outMessages.length() == 0) throw IllegalStateException("分享里没有可导入的消息")
+        val title = biz.optString("title").ifBlank { "分享的对话" }
+        return JSONObject()
+            .put("title", title)
+            .put("inserted_at", if (firstTs > 0) firstTs else System.currentTimeMillis())
+            .put("updated_at", if (lastTs > 0) lastTs else System.currentTimeMillis())
+            .put("messages", outMessages)
+    }
 
     private fun convertArchiveSession(json: JSONObject): JSONObject? {
         val messagesArray = json.optJSONArray("messages") ?: return null

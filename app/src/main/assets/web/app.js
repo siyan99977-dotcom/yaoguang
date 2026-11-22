@@ -123,6 +123,11 @@
     refreshModels: $('refreshModels'),
     probeModels: $('probeModels'),
     importEntry: $('importEntry'),
+    shareEntry: $('shareEntry'),
+    sharePage: $('sharePage'),
+    shareBack: $('shareBack'),
+    shareInput: $('shareInput'),
+    shareImportBtn: $('shareImportBtn'),
     pickerTitle: $('pickerTitle'),
     sysInput: $('sysInput'),
     thinkSwitch: $('thinkSwitch'),
@@ -2982,6 +2987,33 @@
     }
   }
 
+  var sharePushed = false;
+
+  function openSharePage() {
+    if (els.sharePage.classList.contains('open')) return;
+    try {
+      history.pushState({ ygShare: true }, '');
+      sharePushed = true;
+    } catch (e) {
+      sharePushed = false;
+    }
+    els.sharePage.classList.add('open');
+    setTimeout(function () { els.shareInput.focus(); }, 260);
+  }
+
+  function closeShareVisual() {
+    els.sharePage.classList.remove('open');
+  }
+
+  function closeSharePage() {
+    if (!els.sharePage.classList.contains('open')) return;
+    closeShareVisual();
+    if (sharePushed) {
+      sharePushed = false;
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+  }
+
   var aboutPushed = false;
 
   function openAbout() {
@@ -3011,6 +3043,11 @@
   }
 
   window.addEventListener('popstate', function () {
+    if (els.sharePage && els.sharePage.classList.contains('open')) {
+      sharePushed = false;
+      closeShareVisual();
+      return;
+    }
     if (els.aboutPage.classList.contains('open')) {
       aboutPushed = false;
       closeAboutVisual();
@@ -3187,6 +3224,21 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  els.shareEntry.addEventListener('click', openSharePage);
+  els.shareBack.addEventListener('click', closeSharePage);
+  els.shareImportBtn.addEventListener('click', function () {
+    var text = (els.shareInput.value || '').trim();
+    if (!text) { showError('先粘贴分享链接'); return; }
+    if (!(window.Android && window.Android.importShare)) {
+      showError('当前环境不支持从链接导入');
+      return;
+    }
+    state.importBuffer = '';
+    closeSharePage();
+    showToast('正在拉取分享内容…');
+    window.Android.importShare(text);
+  });
+
   els.importEntry.addEventListener('click', openImportPicker);
   els.refreshModels.addEventListener('click', function () {
     fetchModels(true);
@@ -3301,12 +3353,13 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.3.0';
+  var APP_VERSION = '1.3.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
   setupPageSwipe(els.settingsPage, function () { closeSettings(true); });
   setupPageSwipe(els.aboutPage, function () { closeAbout(); });
+  setupPageSwipe(els.sharePage, function () { closeSharePage(); });
 
   applyTheme();
   autosize();

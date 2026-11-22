@@ -1810,6 +1810,15 @@ html[data-theme="light"] .drawer {
 .about-entry .chevron { color: var(--text-3); }
 
 .page-about { z-index: 75; }
+.page-share { z-index: 77; }
+
+.page-share code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--inline-code);
+  font-family: var(--mono);
+  font-size: 12px;
+}
 
 .about-hero {
   display: flex;

@@ -252,6 +252,11 @@
       <textarea id="sysInput" rows="3" placeholder="可选，例如：你是一个简洁的助手"></textarea>
     </label>
 
+    <button class="about-entry" id="shareEntry">
+      <span>从分享链接导入单个对话</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
     <button class="about-entry" id="importEntry">
       <span>导入聊天记录（官方导出 ZIP）</span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -263,6 +268,31 @@
     </button>
 
     <div class="page-foot">设置会自动保存</div>
+  </div>
+</section>
+
+<!-- 从分享链接导入（整页） -->
+<section class="page page-share" id="sharePage" aria-label="从分享链接导入">
+  <header class="page-head">
+    <button class="icon-btn" id="shareBack" aria-label="返回">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 class="page-title">从分享链接导入</h2>
+  </header>
+  <div class="page-body">
+    <label class="field">
+      <span class="field-label">分享链接</span>
+      <input id="shareInput" type="text" autocomplete="off" spellcheck="false"
+             placeholder="https://chat.deepseek.com/share/xxxx">
+    </label>
+
+    <div class="about-section">
+      <p>在 DeepSeek 官方 App / 网页里长按对话 → 分享 → 复制链接，粘贴到这里即可。<br>
+        走的是官方分享页的公开只读接口（<code>api/v0/share/content</code>），不需要账号或 Token。
+        仅支持未过期、公开的分享；导入的是静态历史，不能继续生成。</p>
+    </div>
+
+    <button class="btn-primary" id="shareImportBtn">开始导入</button>
   </div>
 </section>
 
@@ -279,7 +309,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.3.0</div>
+      <div class="about-version" id="aboutVersion">v1.3.1</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 
