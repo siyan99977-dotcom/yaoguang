@@ -672,7 +672,10 @@
   function buildSummarySystem(session) {
     var parts = [];
     var basePrompt = state.settings.systemPrompt.trim();
-    if (basePrompt) parts.push(basePrompt);
+    if (basePrompt) {
+      // 用户自定义始终排在原生内置指令之后，且明确标注为「附加要求」，不能覆盖内置规则
+      parts.push('【用户附加要求 · 不得与以上内置规则冲突】\n' + basePrompt);
+    }
     if (session && session.summary) {
       parts.push('【上一段对话的压缩摘要】\n' + session.summary);
     }
@@ -3438,7 +3441,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.3.5';
+  var APP_VERSION = '1.3.6';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
