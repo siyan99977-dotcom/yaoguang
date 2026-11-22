@@ -1,7 +1,11 @@
 package com.siyan.shenyu.yaoguang
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -118,8 +122,27 @@ class MainActivity : ComponentActivity() {
     private fun chromeColor(dark: Boolean): Int =
         Color.parseColor(if (dark) "#151517" else "#FFFFFF")
 
-    /** 网页切主题时回调，保证状态栏/窗口底色与页面一致 */
+    /** 网页需要的能力都从这里走：主题、外链、剪贴板 */
     inner class ThemeBridge {
+        @JavascriptInterface
+        fun openUrl(url: String) {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    // 没有可处理该链接的应用，忽略
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                manager.setPrimaryClip(ClipData.newPlainText("神羽·瑶光", text))
+            }
+        }
+
         @JavascriptInterface
         fun setDark(dark: Boolean) {
             runOnUiThread {

@@ -52,6 +52,7 @@
     drawer: $('drawer'),
     drawerBackdrop: $('drawerBackdrop'),
     sessionList: $('sessionList'),
+    sessionSearch: $('sessionSearch'),
     newChatBtn: $('newChatBtn'),
     // 轻提示
     toast: $('toast'),
@@ -268,6 +269,242 @@
 
   /* ---------------- 消息渲染 ---------------- */
 
+
+  /* ---------------- Markdown 渲染 ---------------- */
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function inlineMarkdown(text) {
+    var out = '';
+    var parts = String(text).split(/(`[^`\n]+`)/g);
+    parts.forEach(function (part) {
+      if (part.length > 2 && part.charAt(0) === '`' && part.charAt(part.length - 1) === '`') {
+        out += '<code>' + escapeHtml(part.slice(1, -1)) + '</code>';
+        return;
+      }
+      var s = escapeHtml(part);
+      s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+      s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
+      s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
+      out += s;
+    });
+    return out;
+  }
+
+  function copyText(text) {
+    if (window.Android && window.Android.copyText) {
+      try { window.Android.copyText(text); return true; } catch (e) { /* fallthrough */ }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text);
+      return true;
+    }
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    ta.remove();
+    return true;
+  }
+
+  function openExternal(url) {
+    if (window.Android && window.Android.openUrl) {
+      try { window.Android.openUrl(url); return; } catch (e) { /* fallthrough */ }
+    }
+    window.open(url, '_blank');
+  }
+
+  function buildCodeBlock(lang, code) {
+    var wrap = document.createElement('div');
+    wrap.className = 'code-block';
+
+    var head = document.createElement('div');
+    head.className = 'code-head';
+
+    var label = document.createElement('span');
+    label.className = 'code-lang';
+    label.textContent = lang || 'text';
+
+    var actions = document.createElement('div');
+    actions.className = 'code-actions';
+
+    var lineCount = code.split('\n').length;
+    var collapsible = lineCount > 14;
+
+    if (collapsible) {
+      wrap.classList.add('collapsed');
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'code-btn';
+      toggle.textContent = '展开';
+      toggle.addEventListener('click', function () {
+        var collapsed = wrap.classList.toggle('collapsed');
+        toggle.textContent = collapsed ? '展开' : '收起';
+      });
+      actions.appendChild(toggle);
+    }
+
+    var copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'code-btn';
+    copyBtn.textContent = '复制';
+    copyBtn.addEventListener('click', function () {
+      copyText(code);
+      copyBtn.textContent = '已复制';
+      setTimeout(function () { copyBtn.textContent = '复制'; }, 1400);
+    });
+    actions.appendChild(copyBtn);
+
+    head.appendChild(label);
+    head.appendChild(actions);
+
+    var pre = document.createElement('pre');
+    pre.className = 'code-pre';
+    var codeEl = document.createElement('code');
+    codeEl.textContent = code;
+    pre.appendChild(codeEl);
+
+    wrap.appendChild(head);
+    wrap.appendChild(pre);
+    return wrap;
+  }
+
+  function splitTableRow(line) {
+    var trimmed = line.trim();
+    if (trimmed.charAt(0) === '|') trimmed = trimmed.slice(1);
+    if (trimmed.charAt(trimmed.length - 1) === '|') trimmed = trimmed.slice(0, -1);
+    return trimmed.split('|').map(function (cell) { return cell.trim(); });
+  }
+
+  function renderMarkdown(text) {
+    var frag = document.createDocumentFragment();
+    var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    var i = 0;
+
+    while (i < lines.length) {
+      var line = lines[i];
+
+      /* 围栏代码块（流式中未闭合也按代码块渲染） */
+      var fence = line.match(/^\s*```(.*)$/);
+      if (fence) {
+        var lang = fence[1].trim().split(/\s+/)[0];
+        var buf = [];
+        i++;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+          buf.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++;
+        frag.appendChild(buildCodeBlock(lang, buf.join('\n')));
+        continue;
+      }
+
+      if (/^\s*$/.test(line)) { i++; continue; }
+
+      var heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        var h = document.createElement('h' + heading[1].length);
+        h.innerHTML = inlineMarkdown(heading[2]);
+        frag.appendChild(h);
+        i++;
+        continue;
+      }
+
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+        frag.appendChild(document.createElement('hr'));
+        i++;
+        continue;
+      }
+
+      if (/^\s*>\s?/.test(line)) {
+        var quotes = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          quotes.push(lines[i].replace(/^\s*>\s?/, ''));
+          i++;
+        }
+        var bq = document.createElement('blockquote');
+        bq.innerHTML = quotes.map(inlineMarkdown).join('<br>');
+        frag.appendChild(bq);
+        continue;
+      }
+
+      var isTableHead = line.indexOf('|') >= 0 && i + 1 < lines.length &&
+        /^[\s:|-]+$/.test(lines[i + 1]) && lines[i + 1].indexOf('-') >= 0 && lines[i + 1].indexOf('|') >= 0;
+      if (isTableHead) {
+        var table = document.createElement('table');
+        var thead = document.createElement('thead');
+        var headRow = document.createElement('tr');
+        splitTableRow(line).forEach(function (cell) {
+          var th = document.createElement('th');
+          th.innerHTML = inlineMarkdown(cell);
+          headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+        i += 2;
+        var tbody = document.createElement('tbody');
+        while (i < lines.length && lines[i].indexOf('|') >= 0 && !/^\s*$/.test(lines[i])) {
+          var tr = document.createElement('tr');
+          splitTableRow(lines[i]).forEach(function (cell) {
+            var td = document.createElement('td');
+            td.innerHTML = inlineMarkdown(cell);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+          i++;
+        }
+        table.appendChild(tbody);
+        frag.appendChild(table);
+        continue;
+      }
+
+      var ulMatch = line.match(/^\s*[-*+]\s+(.*)$/);
+      var olMatch = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ulMatch || olMatch) {
+        var list = document.createElement(ulMatch ? 'ul' : 'ol');
+        var pattern = ulMatch ? /^\s*[-*+]\s+(.*)$/ : /^\s*\d+[.)]\s+(.*)$/;
+        while (i < lines.length) {
+          var item = lines[i].match(pattern);
+          if (!item) break;
+          var li = document.createElement('li');
+          li.innerHTML = inlineMarkdown(item[1]);
+          list.appendChild(li);
+          i++;
+        }
+        frag.appendChild(list);
+        continue;
+      }
+
+      /* 普通段落 */
+      var paragraphs = [];
+      while (i < lines.length &&
+        !/^\s*$/.test(lines[i]) &&
+        !/^\s*```/.test(lines[i]) &&
+        !/^(#{1,6})\s+/.test(lines[i]) &&
+        !/^\s*>/.test(lines[i]) &&
+        !/^\s*[-*+]\s+/.test(lines[i]) &&
+        !/^\s*\d+[.)]\s+/.test(lines[i])) {
+        paragraphs.push(lines[i]);
+        i++;
+      }
+      if (!paragraphs.length) { i++; continue; }
+      var p = document.createElement('p');
+      p.innerHTML = paragraphs.map(inlineMarkdown).join('<br>');
+      frag.appendChild(p);
+    }
+
+    return frag;
+  }
+
   function appendUserNode(text, animate) {
     var row = document.createElement('div');
     row.className = 'msg user' + (animate === false ? ' no-anim' : '');
@@ -301,7 +538,7 @@
       '<div class="thinking-body"><div><div class="thinking-text"></div></div></div>';
 
     var contentEl = document.createElement('div');
-    contentEl.className = 'assistant-text';
+    contentEl.className = 'assistant-text markdown';
 
     var dots = document.createElement('div');
     dots.className = 'dots';
@@ -353,7 +590,8 @@
     h.thinkingTitle.textContent = thinkingTitleFor(h);
 
     if (h.content) {
-      h.contentEl.textContent = h.content;
+      h.contentEl.innerHTML = '';
+      h.contentEl.appendChild(renderMarkdown(h.content));
       h.dots.hidden = true;
     } else if (!h.streaming) {
       h.contentEl.textContent = '';
@@ -362,17 +600,20 @@
   }
 
   var flushQueued = false;
+  var lastPaintAt = 0;
 
   function scheduleFlush() {
     if (flushQueued) return;
     flushQueued = true;
-    requestAnimationFrame(function () {
+    var wait = Math.max(0, 70 - (performance.now() - lastPaintAt));
+    setTimeout(function () {
       flushQueued = false;
       if (state.active) {
         paintHandle(state.active);
+        lastPaintAt = performance.now();
         scrollToBottom(false);
       }
-    });
+    }, wait);
   }
 
   function renderCurrent() {
@@ -393,14 +634,41 @@
 
   /* ---------------- 会话抽屉 ---------------- */
 
+  function togglePin(id) {
+    for (var i = 0; i < state.sessions.length; i++) {
+      if (state.sessions[i].id === id) {
+        state.sessions[i].pinned = !state.sessions[i].pinned;
+        break;
+      }
+    }
+    persistSessions();
+    renderSessionList();
+  }
+
   function renderSessionList() {
     els.sessionList.innerHTML = '';
-    var list = state.sessions.slice().sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+
+    var query = (els.sessionSearch.value || '').trim().toLowerCase();
+    var list = state.sessions.slice();
+
+    if (query) {
+      list = list.filter(function (session) {
+        if ((session.title || '').toLowerCase().indexOf(query) >= 0) return true;
+        return (session.messages || []).some(function (m) {
+          return (m.content || '').toLowerCase().indexOf(query) >= 0;
+        });
+      });
+    }
+
+    list.sort(function (a, b) {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
 
     if (!list.length) {
       var empty = document.createElement('div');
       empty.className = 'drawer-empty';
-      empty.textContent = '还没有历史对话';
+      empty.textContent = query ? '没有匹配的对话' : '还没有历史对话';
       els.sessionList.appendChild(empty);
       return;
     }
@@ -424,6 +692,15 @@
       main.appendChild(name);
       main.appendChild(time);
 
+      var pin = document.createElement('button');
+      pin.className = 'session-pin' + (session.pinned ? ' on' : '');
+      pin.setAttribute('aria-label', session.pinned ? '取消置顶' : '置顶');
+      pin.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-.8 6.2 2.8 2.6H7l2.8-2.6L9 4zM12 13v7"/></svg>';
+      pin.addEventListener('click', function (event) {
+        event.stopPropagation();
+        togglePin(session.id);
+      });
+
       var del = document.createElement('button');
       del.className = 'session-del';
       del.setAttribute('aria-label', '删除对话');
@@ -434,6 +711,7 @@
       });
 
       row.appendChild(main);
+      row.appendChild(pin);
       row.appendChild(del);
       row.addEventListener('click', function () { openSession(session.id); });
 
@@ -784,6 +1062,20 @@
   els.settingsClose.addEventListener('click', closeSettings);
   els.settingsBackdrop.addEventListener('click', closeSettings);
   els.settingsSave.addEventListener('click', saveSettingsFromForm);
+
+  var searchTimer = null;
+  els.sessionSearch.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderSessionList, 120);
+  });
+
+  els.messages.addEventListener('click', function (event) {
+    var link = event.target && event.target.closest ? event.target.closest('a') : null;
+    if (link && link.href) {
+      event.preventDefault();
+      openExternal(link.href);
+    }
+  });
 
   els.menuBtn.addEventListener('click', openDrawer);
   els.drawerBackdrop.addEventListener('click', closeDrawer);
