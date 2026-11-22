@@ -46,6 +46,8 @@
     pendingImages: [],
     pendingFiles: [],
     uploading: false,
+    renderLimit: 60,
+    preserveScroll: false,
     pickerTab: 'image',
     pickerPicked: { image: {}, doc: {} },
     imageList: null,
@@ -200,10 +202,45 @@
         localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
         if (cleaned) showError('本地存储紧张，已清理旧会话里的图片');
       } catch (e2) {
-        showError('本地存储已满，历史对话保存失败');
+        // 再退一步：丢掉非当前会话里的思考内容（只保留正文）
+        state.sessions.forEach(function (session) {
+          if (session.id === state.currentId) return;
+          (session.messages || []).forEach(function (m) {
+            if (m.reasoning) { delete m.reasoning; cleaned = true; }
+          });
+        });
+        try {
+          localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
+          showError('本地存储紧张，已精简旧会话的思考内容');
+        } catch (e3) {
+          showError('本地存储已满，历史对话保存失败（请删除部分旧会话）');
+        }
       }
     }
   }
+
+  var persistTimer = null;
+
+  function persistSessionsSoon() {
+    if (persistTimer) return;
+    persistTimer = setTimeout(function () {
+      persistTimer = null;
+      persistSessions();
+    }, 450);
+  }
+
+  function flushPersist() {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      persistSessions();
+    }
+  }
+
+  window.addEventListener('pagehide', flushPersist);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flushPersist();
+  });
 
   function persistCurrent() {
     if (state.currentId) localStorage.setItem(STORE_CURRENT, state.currentId);
@@ -1331,12 +1368,46 @@
     }
     setHasMessages(true);
     if (session.summary) els.messages.appendChild(buildSummaryCard(session.summary));
-    session.messages.forEach(function (m, index) {
-      if (m.role === 'user') appendUserNode(m, index, false);
-      else createAssistantNode(m, index, false);
-    });
-    scrollToBottom(true);
+
+    var total = session.messages.length;
+    var limit = state.renderLimit || 60;
+    var start = Math.max(0, total - limit);
+
+    if (start > 0) {
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'load-earlier';
+      more.textContent = '加载更早的 ' + start + ' 条消息';
+      more.addEventListener('click', loadEarlierMessages);
+      els.messages.appendChild(more);
+    }
+
+    for (var index = start; index < total; index++) {
+      var message = session.messages[index];
+      if (message.role === 'user') appendUserNode(message, index, false);
+      else createAssistantNode(message, index, false);
+    }
+
+    if (state.preserveScroll) {
+      state.preserveScroll = false;
+    } else {
+      scrollToBottom(true);
+    }
     updateContextBar();
+    updateScrollHint();
+  }
+
+  function loadEarlierMessages() {
+    var container = els.messages;
+    var beforeHeight = container.scrollHeight;
+    var beforeTop = container.scrollTop;
+
+    state.renderLimit = (state.renderLimit || 60) + 60;
+    state.preserveScroll = true;
+    renderCurrent();
+    state.preserveScroll = false;
+
+    container.scrollTop = container.scrollHeight - beforeHeight + beforeTop;
   }
 
   /* ---------------- 附件（图片 / 文件） ---------------- */
@@ -1891,6 +1962,7 @@
 
       if (state.sessions.length > MAX_SESSIONS) state.sessions = state.sessions.slice(0, MAX_SESSIONS);
       if (firstId) state.currentId = firstId;
+      state.renderLimit = 60;
       persistSessions();
       persistCurrent();
       renderSessionList();
@@ -2447,6 +2519,7 @@
       return;
     }
     stopStreaming();
+    state.renderLimit = 60;
     state.currentId = id;
     persistCurrent();
     renderCurrent();
@@ -2456,6 +2529,7 @@
 
   function newChat() {
     stopStreaming();
+    state.renderLimit = 60;
     state.currentId = null;
     persistCurrent();
     els.messages.innerHTML = '';
@@ -2806,7 +2880,7 @@
         });
         trimMessages(session);
         session.updatedAt = Date.now();
-        persistSessions();
+        persistSessionsSoon();
         renderSessionList();
       }
 
@@ -2861,7 +2935,7 @@
     session.messages.push(message);
     session.updatedAt = Date.now();
     trimMessages(session);
-    persistSessions();
+    persistSessionsSoon();
     renderSessionList();
 
     await runTurn(session);
@@ -3353,7 +3427,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.3.1';
+  var APP_VERSION = '1.3.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();

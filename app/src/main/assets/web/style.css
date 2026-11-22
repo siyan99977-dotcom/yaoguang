@@ -2342,3 +2342,20 @@ html[data-theme="light"] .drawer {
 }
 
 .mini-btn:active { background: var(--hover); }
+
+/* ---------- 懒加载更早消息 ---------- */
+
+.load-earlier {
+  align-self: center;
+  margin: 4px 0 12px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--inline-code);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.load-earlier:active { background: var(--hover); }
