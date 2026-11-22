@@ -464,6 +464,12 @@
     if (session.messages.length > MAX_MESSAGES) session.messages = session.messages.slice(-MAX_MESSAGES);
   }
 
+  /** 会话累计消息条数：压缩删掉的历史也算在内，不从头开始 */
+  function sessionMessageCount(session) {
+    if (!session) return 0;
+    return (session.messages || []).length + (session.archivedCount || 0);
+  }
+
   function relativeTime(ts) {
     var diff = Date.now() - (ts || 0);
     if (diff < 60 * 1000) return '刚刚';
@@ -3207,9 +3213,9 @@
     var drawerQuery = (els.sessionSearch.value || '').trim();
     if (drawerQuery) {
       var hitCount = searchMatchesInSession(session, drawerQuery).length;
-      time.appendChild(document.createTextNode(hitCount ? (hitCount + ' 处匹配') : ((session.messages || []).length + ' 条')));
+      time.appendChild(document.createTextNode(hitCount ? (hitCount + ' 处匹配') : (sessionMessageCount(session) + ' 条')));
     } else {
-      time.appendChild(document.createTextNode(((session.messages || []).length) + ' 条'));
+      time.appendChild(document.createTextNode(sessionMessageCount(session) + ' 条'));
     }
 
     main.appendChild(name);
@@ -6831,7 +6837,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.2.1';
+  var APP_VERSION = '2.2.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
