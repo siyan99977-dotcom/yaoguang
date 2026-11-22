@@ -1835,6 +1835,112 @@
     els.drawer.classList.remove('open');
   }
 
+  function setupDrawerGesture() {
+    var drawer = els.drawer;
+    var backdrop = els.drawerBackdrop;
+    var tracking = false;
+    var mode = null;
+    var startX = 0;
+    var startY = 0;
+    var width = 320;
+    var offset = 0;
+    var horizontal = false;
+
+    function pagesOpen() {
+      return (els.settingsPage && els.settingsPage.classList.contains('open')) ||
+        (els.aboutPage && els.aboutPage.classList.contains('open'));
+    }
+
+    function begin(m, x, y) {
+      tracking = true;
+      mode = m;
+      startX = x;
+      startY = y;
+      horizontal = false;
+      width = drawer.getBoundingClientRect().width || 320;
+      drawer.classList.add('dragging');
+      backdrop.classList.add('dragging');
+      if (m === 'open') backdrop.classList.add('open');
+    }
+
+    function reset() {
+      tracking = false;
+      mode = null;
+      horizontal = false;
+      drawer.classList.remove('dragging');
+      backdrop.classList.remove('dragging');
+      drawer.style.transform = '';
+      backdrop.style.opacity = '';
+    }
+
+    function settle() {
+      if (!tracking) return;
+      var shouldOpen = (mode === 'open')
+        ? offset > -(width * 0.55)
+        : offset > -(width * 0.45);
+
+      drawer.classList.remove('dragging');
+      backdrop.classList.remove('dragging');
+
+      if (shouldOpen) {
+        if (horizontal) renderSessionList();
+        drawer.classList.add('open');
+        backdrop.classList.add('open');
+      } else {
+        drawer.classList.remove('open');
+        backdrop.classList.remove('open');
+      }
+
+      // 清掉内联，让 class 的过渡把剩余位移收尾
+      drawer.style.transform = '';
+      backdrop.style.opacity = '';
+      tracking = false;
+      mode = null;
+      horizontal = false;
+      offset = 0;
+    }
+
+    document.addEventListener('touchstart', function (event) {
+      if (event.touches.length !== 1 || pagesOpen()) return;
+      var x = event.touches[0].clientX;
+      var y = event.touches[0].clientY;
+      if (!drawer.classList.contains('open')) {
+        if (x <= 30) begin('open', x, y);
+      } else if (x < width + 40) {
+        begin('close', x, y);
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function (event) {
+      if (!tracking) return;
+      var touch = event.touches[0];
+      var dx = touch.clientX - startX;
+      var dy = touch.clientY - startY;
+
+      if (!horizontal) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+          horizontal = true;
+        } else {
+          reset();
+          return;
+        }
+      }
+
+      event.preventDefault();
+      if (mode === 'open') {
+        offset = Math.max(-(width + 24), Math.min(0, -(width + 24) + dx));
+      } else {
+        offset = Math.min(0, dx);
+      }
+      drawer.style.transform = 'translateX(' + offset + 'px)';
+      backdrop.style.opacity = String(Math.max(0, Math.min(1, 1 + offset / width)));
+    }, { passive: false });
+
+    document.addEventListener('touchend', settle);
+    document.addEventListener('touchcancel', settle);
+  }
+
   function openSession(id) {
     if (id === state.currentId) {
       closeDrawer();
@@ -2684,8 +2790,10 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.3';
+  var APP_VERSION = '1.2.4';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
+
+  setupDrawerGesture();
 
   applyTheme();
   autosize();

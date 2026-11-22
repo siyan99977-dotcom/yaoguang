@@ -6,10 +6,6 @@
 <meta name="color-scheme" content="light dark">
 <title>神羽·瑶光</title>
 <link rel="stylesheet" href="style.css">
-<style>
-  .glass-haze { filter: url(#liquid-glass); }
-  .glass-grain { filter: url(#glass-grain); }
-</style>
 <script>
   /* 首帧之前就把主题定下来，避免启动闪一下 */
   (function () {
@@ -54,9 +50,8 @@
         </svg>
       </button>
       <button class="icon-btn" id="settingsBtn" aria-label="设置">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
-          <path d="M19.4 13.5a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V20a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H10a1.7 1.7 0 0 0 1.03-1.56V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V10a1.7 1.7 0 0 0 1.56 1.03H20a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.03z"/>
+        <svg class="ico-fill" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87c-.12.22-.07.48.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>
         </svg>
       </button>
     </div>
@@ -134,9 +129,7 @@
       <button class="compact-btn" id="compactBtn" title="压缩上下文并开启新对话">压缩</button>
     </div>
     <div class="input-card" id="inputCard">
-      <div class="glass-haze" aria-hidden="true"></div>
       <div class="glass-sheen" aria-hidden="true"></div>
-      <div class="glass-grain" aria-hidden="true"></div>
       <div class="attachments" id="attachments" hidden></div>
       <textarea id="input" rows="1" placeholder="给瑶光发送消息" enterkeyhint="send"></textarea>
       <div class="function-row">
@@ -275,7 +268,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.2.3</div>
+      <div class="about-version" id="aboutVersion">v1.2.4</div>
       <div class="about-desc">开源、免登录的 DeepSeek 第三方客户端</div>
     </div>
 
@@ -304,29 +297,7 @@
   </div>
 </section>
 
-<svg class="svg-defs" aria-hidden="true" focusable="false">
-  <defs>
-    <!-- 液态玻璃：湍流噪声 + 位移，缓慢漂移 -->
-    <filter id="liquid-glass" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="9" result="noise">
-        <animate attributeName="baseFrequency" dur="18s"
-                 values="0.012 0.018;0.018 0.012;0.012 0.018" repeatCount="indefinite" />
-      </feTurbulence>
-      <feGaussianBlur in="noise" stdDeviation="1.6" result="soft" />
-      <feDisplacementMap in="SourceGraphic" in2="soft" scale="16"
-                         xChannelSelector="R" yChannelSelector="G" />
-    </filter>
 
-    <!-- 细微玻璃颗粒 -->
-    <filter id="glass-grain" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="grain" />
-      <feColorMatrix in="grain" type="saturate" values="0" />
-      <feComponentTransfer>
-        <feFuncA type="linear" slope="0.05" />
-      </feComponentTransfer>
-    </filter>
-  </defs>
-</svg>
 
 <script src="app.js"></script>
 </body>
