@@ -3,7 +3,7 @@
 > 神羽系列独立子项目 · 北斗第七星
 > 桂棹兮兰桨，击空明兮溯流光；渺渺兮予怀，望美人兮天一方
 
-版本：**0.5.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
+版本：**0.6.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
 
 ---
 
@@ -39,6 +39,7 @@ APK 也因此从 8.2 MB 降到 **2.1 MB**。
 - **两套 UI**：浅色 / 深色，配色与规格移植自 DeepSeek 官方开源前端 [chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）
   - 顶栏太阳/月亮 SVG 旋转交叉过渡，一键切换；设置里可选「跟随系统 / 浅色 / 深色」
   - 主题用 CSS 变量 + `data-theme` 属性切换，颜色平滑过渡
+- **历史对话**：左侧抽屉列出所有会话（标题取首句、相对时间），可切换、删除（4 秒内可撤销），「开启新对话」一键清空；数据存在本机 `localStorage`，最多 60 个会话
 - 对话：流式输出（SSE / `fetch` + `ReadableStream`），消息淡入上浮动画
 - 思考：`reasoning_content` 思维链折叠成「已深度思考（用时 N 秒）」，用 `grid-template-rows` 做展开/收起动画；生成中标题有流光闪烁
 - 输入区：圆角输入卡、`深度思考` 开关、模型选择面板、圆形发送/停止按钮；等待时三点呼吸动画

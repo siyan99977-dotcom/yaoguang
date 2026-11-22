@@ -25,6 +25,9 @@
   --error-bg: rgba(236, 19, 19, 0.10);
   --shadow-sheet: 0 0 1px rgba(0, 0, 0, .2), 0 12px 32px rgba(0, 0, 0, .08);
   --shadow-input: 0 4px 12px rgba(0, 0, 0, .02), 0 30px 60px rgba(72, 104, 178, .03);
+  --sidebar: #f9fafb;
+  --sidebar-active: #e4edfd;
+  --sidebar-hover: rgba(38, 49, 72, .06);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", "PingFang SC", sans-serif;
   --ease: cubic-bezier(.4, 0, .2, 1);
 }
@@ -51,6 +54,9 @@ html[data-theme="dark"] {
   --error-bg: rgba(242, 90, 90, 0.14);
   --shadow-sheet: 0 0 1px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .5);
   --shadow-input: none;
+  --sidebar: #1b1b1c;
+  --sidebar-active: #353638;
+  --sidebar-hover: rgba(255, 255, 255, .08);
 }
 
 * { box-sizing: border-box; }
@@ -82,10 +88,11 @@ html, body {
   height: 52px;
   display: flex;
   align-items: center;
-  padding: 0 6px 0 18px;
+  padding: 0 6px 0 6px;
 }
 
 .brand {
+  margin-left: 4px;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: 1px;
@@ -809,3 +816,165 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
+
+/* ---------- 历史对话抽屉 ---------- */
+
+.drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(80%, 320px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 8px;
+  background: var(--sidebar);
+  transform: translateX(-102%);
+  transition: transform .32s cubic-bezier(.32, .72, 0, 1);
+  will-change: transform;
+}
+
+.drawer.open { transform: none; }
+
+.drawer-head { padding: 0 2px 10px; }
+
+.new-chat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .2s var(--ease), transform .12s var(--ease);
+}
+
+.new-chat:active { transform: scale(.985); background: var(--hover); }
+.new-chat .ico { width: 18px; height: 18px; }
+
+.drawer-title {
+  padding: 6px 12px;
+  font-size: 11px;
+  letter-spacing: .5px;
+  color: var(--text-3);
+}
+
+.drawer-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drawer-list::-webkit-scrollbar { display: none; }
+
+.drawer-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.session {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 8px 9px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color .2s var(--ease);
+}
+
+.session:active { background: var(--sidebar-hover); }
+.session.active { background: var(--sidebar-active); }
+
+.session-main { flex: 1; min-width: 0; }
+
+.session-name {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-time {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.session-del {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  opacity: .5;
+  cursor: pointer;
+  transition: opacity .2s var(--ease), background-color .2s var(--ease);
+}
+
+.session-del:active { opacity: 1; background: var(--hover); }
+.session-del .ico { width: 15px; height: 15px; }
+
+.drawer-foot {
+  padding: 8px 12px 4px;
+  font-size: 10px;
+  color: var(--caption);
+}
+
+/* ---------- 轻提示 ---------- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--layer2);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+  transition: opacity .25s var(--ease), transform .25s var(--ease);
+}
+
+.toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.toast[hidden] { display: none; }
+
+.toast button {
+  border: 0;
+  background: transparent;
+  color: var(--brand-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0;
+  cursor: pointer;
+}
+
+.msg.no-anim { animation: none; }

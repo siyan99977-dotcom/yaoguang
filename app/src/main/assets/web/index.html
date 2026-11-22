@@ -35,6 +35,9 @@
 <div class="app">
 
   <header class="topbar">
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="历史对话">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    </button>
     <div class="brand">瑶光</div>
     <div class="actions">
       <button class="icon-btn theme-btn" id="themeBtn" aria-label="切换深浅色">
@@ -61,6 +64,25 @@
     </div>
     <div class="messages" id="messages"></div>
   </main>
+
+  <!-- 历史对话抽屉 -->
+  <div class="backdrop drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer" aria-label="历史对话">
+    <div class="drawer-head">
+      <button class="new-chat" id="newChatBtn">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        开启新对话
+      </button>
+    </div>
+    <div class="drawer-title">历史对话</div>
+    <div class="drawer-list" id="sessionList"></div>
+    <div class="drawer-foot">对话只保存在本机 localStorage</div>
+  </aside>
+
+  <div class="toast" id="toast" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction">撤销</button>
+  </div>
 
   <div class="error-bar" id="errorBar" hidden>
     <span id="errorText"></span>
