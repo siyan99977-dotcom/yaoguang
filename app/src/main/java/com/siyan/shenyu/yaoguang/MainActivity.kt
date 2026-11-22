@@ -18,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
@@ -32,6 +33,7 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var root: FrameLayout
     private var pageReady = false
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -48,7 +50,10 @@ class MainActivity : ComponentActivity() {
         splash.setKeepOnScreenCondition { !pageReady }
         Handler(Looper.getMainLooper()).postDelayed({ pageReady = true }, 1500)
 
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         applyWindowChrome(dark)
 
         webView = WebView(this).apply {
@@ -82,7 +87,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // 用一个容器接收系统栏/键盘 inset，避免 WebView 自身吞掉 inset 导致顶栏压住状态栏
-        val root = FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             setBackgroundColor(chromeColor(dark))
             addView(
                 webView,
@@ -111,8 +116,17 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    @Suppress("DEPRECATION")
     private fun applyWindowChrome(dark: Boolean) {
-        window.setBackgroundDrawable(ColorDrawable(chromeColor(dark)))
+        val color = chromeColor(dark)
+        window.setBackgroundDrawable(ColorDrawable(color))
+        // 直接给系统栏上色：不依赖窗口背景透出，浅色系统主题下也不会露出白条
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        window.decorView.setBackgroundColor(color)
+        if (::root.isInitialized) {
+            root.setBackgroundColor(color)
+        }
         ViewCompat.getWindowInsetsController(window.decorView)?.apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
@@ -148,6 +162,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 applyWindowChrome(dark)
                 webView.setBackgroundColor(chromeColor(dark))
+                root.setBackgroundColor(chromeColor(dark))
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_DARK, dark)

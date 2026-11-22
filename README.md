@@ -3,7 +3,7 @@
 > 神羽系列独立子项目 · 北斗第七星
 > 桂棹兮兰桨，击空明兮溯流光；渺渺兮予怀，望美人兮天一方
 
-版本：**0.7.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
+版本：**0.7.1** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
 
 ---
 
