@@ -230,7 +230,54 @@
       <textarea id="sysInput" rows="3" placeholder="可选，例如：你是一个简洁的助手"></textarea>
     </label>
 
+    <button class="about-entry" id="aboutEntry">
+      <span>关于与致谢</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
     <div class="page-foot">设置会自动保存</div>
+  </div>
+</section>
+
+<!-- 关于与致谢（整页） -->
+<section class="page page-about" id="aboutPage" aria-label="关于与致谢">
+  <header class="page-head">
+    <button class="icon-btn" id="aboutBack" aria-label="返回">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 class="page-title">关于与致谢</h2>
+  </header>
+
+  <div class="page-body">
+    <div class="about-hero">
+      <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
+      <div class="about-name">神羽 · 瑶光</div>
+      <div class="about-version" id="aboutVersion">v1.2.0</div>
+      <div class="about-desc">开源、免登录的 DeepSeek 第三方客户端</div>
+    </div>
+
+    <div class="about-section">
+      <div class="about-section-title">开源许可</div>
+      <p>本项目代码以 MIT 许可证开源，可自由使用、修改与分发，请保留版权声明。
+        「瑶光小鲸」为本项目原创手绘矢量吉祥物，仅以鲸鱼为原型，不含任何官方标识。</p>
+    </div>
+
+    <div class="about-section">
+      <div class="about-section-title">第三方与致谢</div>
+      <ul class="about-list">
+        <li>界面设计 token 参考 <a href="https://github.com/deepseek-ai/chat-demo">DeepSeek chat-demo</a>（MIT）</li>
+        <li>AI 能力由 <a href="https://api-docs.deepseek.com">DeepSeek API</a> 提供</li>
+        <li>运行平台：DSH-Go（AGPL-3.0，仅作宿主，未复用其代码）</li>
+        <li>字体、图标均使用系统能力或本项目自绘资源</li>
+      </ul>
+    </div>
+
+    <div class="about-section">
+      <div class="about-section-title">免责声明</div>
+      <p>本项目为第三方客户端，与 DeepSeek（杭州深度求索人工智能基础技术研究有限公司）
+        无隶属、合作或背书关系，「DeepSeek」商标归其所有者所有。
+        API Key 与全部对话数据只保存在本机，不会上传到任何第三方服务器。</p>
+    </div>
   </div>
 </section>
 

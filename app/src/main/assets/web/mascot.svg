@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="瑶光小鲸">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8FC0FF" />
+      <stop offset="1" stop-color="#6AA2FA" />
+    </linearGradient>
+  </defs>
+
+  <!-- 尾鳍 -->
+  <path d="M72,54 q12,-10 18,-3 q-3,10 -13,11 z" fill="#4D7FE8" />
+  <!-- 胸鳍 -->
+  <path d="M34,62 q-7,4 -3,11 q7,-2 10,-9 z" fill="#4D7FE8" />
+  <!-- 身体 -->
+  <circle cx="54" cy="60" r="22" fill="url(#body)" />
+  <!-- 肚皮 -->
+  <ellipse cx="54" cy="68" rx="16" ry="11" fill="#E4F0FF" />
+  <!-- 眼睛 -->
+  <circle cx="46.5" cy="54" r="3" fill="#fff" />
+  <circle cx="61.5" cy="54" r="3" fill="#fff" />
+  <circle cx="47.2" cy="55" r="1.7" fill="#101828" />
+  <circle cx="62.2" cy="55" r="1.7" fill="#101828" />
+  <!-- 腮红 -->
+  <circle cx="41" cy="61" r="2.6" fill="#FFB3C7" />
+  <circle cx="67" cy="61" r="2.6" fill="#FFB3C7" />
+  <!-- 星芒 -->
+  <path d="M54,26 L56.2,33.2 L63.5,35.4 L56.2,37.6 L54,44.8 L51.8,37.6 L44.5,35.4 L51.8,33.2 Z" fill="#FFD27F" />
+  <!-- 水花 -->
+  <circle cx="76" cy="30" r="1.6" fill="#B7D4FF" opacity=".85" />
+  <circle cx="82" cy="36" r="1.1" fill="#B7D4FF" opacity=".65" />
+</svg>

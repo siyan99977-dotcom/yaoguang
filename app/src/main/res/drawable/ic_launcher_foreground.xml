@@ -1,20 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 瑶光：北斗第七星，一颗四芒星 + 一圈轨道 -->
+<!-- 瑶光小鲸：本项目原创手绘矢量吉祥物，仅以鲸鱼为原型，不含任何官方标识 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- 尾鳍 -->
     <path
-        android:pathData="M54,22 L58,50 L86,54 L58,58 L54,86 L50,58 L22,54 L50,50 Z"
-        android:fillColor="#FF7FE7FF" />
+        android:pathData="M72,54 q12,-10 18,-3 q-3,10 -13,11 z"
+        android:fillColor="#4D7FE8" />
+
+    <!-- 左侧胸鳍 -->
     <path
-        android:pathData="M54,34 L56.4,51.6 L74,54 L56.4,56.4 L54,74 L51.6,56.4 L34,54 L51.6,51.6 Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M34,62 q-7,4 -3,11 q7,-2 10,-9 z"
+        android:fillColor="#4D7FE8" />
+
+    <!-- 身体 -->
     <path
-        android:pathData="M54,26 m-0,0 a28,28 0 1,0 0.1,0"
-        android:strokeColor="#66FFD27F"
-        android:strokeWidth="1.6"
-        android:fillColor="#00000000" />
+        android:pathData="M32,60 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0"
+        android:fillColor="#7FB2FF" />
+
+    <!-- 肚皮 -->
+    <path
+        android:pathData="M38,67 a16,11 0 1,0 32,0 a16,11 0 1,0 -32,0"
+        android:fillColor="#E4F0FF" />
+
+    <!-- 眼睛 -->
+    <path
+        android:pathData="M43.5,54 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M58.5,54 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M45,55 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
+        android:fillColor="#101828" />
+    <path
+        android:pathData="M60,55 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
+        android:fillColor="#101828" />
+
+    <!-- 腮红 -->
+    <path
+        android:pathData="M38.5,61 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
+        android:fillColor="#FFB3C7" />
+    <path
+        android:pathData="M64.3,61 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
+        android:fillColor="#FFB3C7" />
+
+    <!-- 额头星芒（瑶光） -->
+    <path
+        android:pathData="M54,26 L56.2,33.2 L63.5,35.4 L56.2,37.6 L54,44.8 L51.8,37.6 L44.5,35.4 L51.8,33.2 Z"
+        android:fillColor="#FFD27F" />
 </vector>

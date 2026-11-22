@@ -84,6 +84,10 @@
     settingsPage: $('settingsPage'),
     settingsBack: $('settingsBack'),
     settingsBody: $('settingsBody'),
+    aboutPage: $('aboutPage'),
+    aboutBack: $('aboutBack'),
+    aboutEntry: $('aboutEntry'),
+    aboutVersion: $('aboutVersion'),
     settingsSave: $('settingsSave'),
     scrollBottomBtn: $('scrollBottomBtn'),
     keyInput: $('keyInput'),
@@ -1876,7 +1880,40 @@
     }
   }
 
+  var aboutPushed = false;
+
+  function openAbout() {
+    if (els.aboutPage.classList.contains('open')) return;
+    try {
+      history.pushState({ ygAbout: true }, '');
+      aboutPushed = true;
+    } catch (e) {
+      aboutPushed = false;
+    }
+    els.aboutPage.classList.add('open');
+    var body = els.aboutPage.querySelector('.page-body');
+    if (body) body.scrollTop = 0;
+  }
+
+  function closeAboutVisual() {
+    els.aboutPage.classList.remove('open');
+  }
+
+  function closeAbout() {
+    if (!els.aboutPage.classList.contains('open')) return;
+    closeAboutVisual();
+    if (aboutPushed) {
+      aboutPushed = false;
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+  }
+
   window.addEventListener('popstate', function () {
+    if (els.aboutPage.classList.contains('open')) {
+      aboutPushed = false;
+      closeAboutVisual();
+      return;
+    }
     if (els.settingsPage.classList.contains('open')) {
       settingsPushed = false;
       closeSettingsVisual(true);
@@ -2014,6 +2051,8 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  els.aboutEntry.addEventListener('click', openAbout);
+  els.aboutBack.addEventListener('click', function () { closeAbout(); });
   els.settingsSave.addEventListener('click', function () { closeSettings(true); });
 
   els.settingsBody.addEventListener('scroll', function () {
@@ -2124,6 +2163,9 @@
     } catch (e) { /* ignore */ }
   }
   window.addEventListener('resize', syncComposerSpace);
+
+  var APP_VERSION = '1.2.0';
+  if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   applyTheme();
   autosize();
