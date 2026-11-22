@@ -33,7 +33,7 @@
   var IDLE_TIMEOUT = 90000;
   var COMPACT_PERCENT = 0.9;
   var COMPACT_MESSAGE_COUNT = 90;
-  var COMPACT_KEEP_MESSAGES = 6;
+  var COMPACT_KEEP_MESSAGES = 10;
 
   var EFFORT_LABELS = { low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' };
 
@@ -698,15 +698,26 @@
 
     updateCompactUI(true);
     try {
-      var recent = session.messages.slice(-30).map(function (m) {
+      var recent = session.messages.slice(-600).map(function (m) {
         var text = m.content || (m.images && m.images.length ? '[图片]' : '');
         return { role: m.role, content: text };
       });
 
       var instruction =
-        '你是对话摘要助手。把下面这段对话压缩成结构化中文摘要，用于之后无缝继续对话。' +
-        '要求：1) 保留用户目标、关键事实与数据、已确认的结论、未完成事项、用户偏好与语气；' +
-        '2) 删掉寒暄、重复和无关内容；3) 控制在 600 字以内；4) 直接输出摘要正文，不要客套话。';
+        '你是对话记录压缩器。请把下面的对话整理成一份「详细、可直接续聊」的中文摘要。\n' +
+        '要求：\n' +
+        '1) 按以下小节输出：① 用户目标与背景 ② 已确认的事实与结论（保留具体数字、名称、路径、命令、API/字段名）' +
+        ' ③ 已完成的操作与关键代码/配置要点 ④ 未完成事项与下一步计划 ⑤ 用户的偏好、约束与语气 ⑥ 当前进行到哪一步；\n' +
+        '2) 宁可多写不可空泛：必须保留关键原文表述、专有名词、报错信息、重要参数值；\n' +
+        '3) 长度 1200–2500 字，不要压缩成一句话概括；\n' +
+        '4) 直接输出摘要正文，不要寒暄、不要解释你在做什么。';
+
+      if (session.summary) {
+        recent.unshift({
+          role: 'user',
+          content: '【已有摘要，请把新对话合并进这份摘要并一起更新】\n' + session.summary
+        });
+      }
 
       var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
       var response = await fetch(url, {
@@ -719,6 +730,7 @@
           model: state.settings.model.trim() || 'deepseek-flash',
           stream: false,
           thinking: { type: 'disabled' },
+          max_tokens: 3000,
           messages: [{ role: 'system', content: instruction }].concat(recent)
         })
       });
@@ -1352,7 +1364,7 @@
     }, wait);
   }
 
-  function buildSummaryCard(summary, archivedCount) {
+  function buildSummaryCard(summary, archivedCount, session) {
     var card = document.createElement('div');
     card.className = 'summary-card';
 
@@ -1360,9 +1372,72 @@
     head.className = 'summary-head';
     var headText = '更早对话的摘要';
     if (archivedCount > 0) headText += ' · 已压缩 ' + archivedCount + ' 条';
-    head.innerHTML =
-      '<span>' + headText + '</span>' +
-      '<svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    headText += ' · ' + summary.length + ' 字';
+    var label = document.createElement('span');
+    label.textContent = headText;
+
+    var editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'summary-edit';
+    editBtn.textContent = '编辑';
+    editBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (card.classList.contains('editing')) return;
+      card.classList.add('open', 'editing');
+
+      var oldBody = card.querySelector('.summary-body');
+      var editor = document.createElement('div');
+      editor.className = 'summary-editor';
+
+      var textarea = document.createElement('textarea');
+      textarea.value = session.summary || '';
+      textarea.rows = 8;
+
+      var actions = document.createElement('div');
+      actions.className = 'summary-editor-actions';
+
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'mini-btn';
+      cancel.textContent = '取消';
+      cancel.addEventListener('click', function () {
+        card.classList.remove('editing');
+        editor.remove();
+        oldBody.hidden = false;
+      });
+
+      var save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'mini-btn';
+      save.textContent = '保存';
+      save.addEventListener('click', function () {
+        var value = textarea.value.trim();
+        if (!value) { showError('摘要不能为空'); return; }
+        session.summary = value;
+        persistSessionsSoon();
+        renderCurrent();
+        showToast('摘要已更新');
+      });
+
+      actions.appendChild(cancel);
+      actions.appendChild(save);
+      editor.appendChild(textarea);
+      editor.appendChild(actions);
+      card.appendChild(editor);
+      oldBody.hidden = true;
+      textarea.focus();
+    });
+
+    var chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.setAttribute('class', 'ico tiny chevron');
+    chevron.setAttribute('viewBox', '0 0 24 24');
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M6 9l6 6 6-6');
+    chevron.appendChild(path);
+
+    head.appendChild(label);
+    head.appendChild(editBtn);
+    head.appendChild(chevron);
 
     var body = document.createElement('div');
     body.className = 'summary-body';
@@ -1390,7 +1465,7 @@
     }
     setHasMessages(true);
     if (session.summary) {
-      els.messages.appendChild(buildSummaryCard(session.summary, session.archivedCount || 0));
+      els.messages.appendChild(buildSummaryCard(session.summary, session.archivedCount || 0, session));
     }
 
     var total = session.messages.length;
@@ -3822,7 +3897,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.4.0';
+  var APP_VERSION = '1.4.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();

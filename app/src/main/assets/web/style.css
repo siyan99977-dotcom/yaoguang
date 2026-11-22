@@ -2474,3 +2474,43 @@ html[data-theme="light"] .drawer {
   color: var(--text-3);
   word-break: break-all;
 }
+
+/* ---------- 摘要编辑 ---------- */
+
+.summary-edit {
+  margin-left: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 10px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.summary-editor {
+  padding: 4px 12px 12px;
+}
+
+.summary-editor textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--border-l3);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 21px;
+  resize: vertical;
+}
+
+.summary-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
