@@ -259,6 +259,11 @@
       <div class="field-hint">支持导入 .txt / .md / .json 提示词文件（放工作区，或授权后从任意目录选择）</div>
     </div>
 
+    <button class="about-entry" id="diagnoseEntry">
+      <span>网络诊断</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
     <button class="about-entry" id="shareEntry">
       <span>从分享链接导入单个对话</span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -276,6 +281,18 @@
 
     <div class="page-foot">设置会自动保存</div>
   </div>
+</section>
+
+<!-- 网络诊断（整页） -->
+<section class="page page-diagnose" id="diagnosePage" aria-label="网络诊断">
+  <header class="page-head">
+    <button class="icon-btn" id="diagnoseBack" aria-label="返回">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 class="page-title">网络诊断</h2>
+    <button class="page-action" id="diagnoseCopy">复制</button>
+  </header>
+  <div class="page-body" id="diagnoseBody"></div>
 </section>
 
 <!-- 从分享链接导入（整页） -->
@@ -316,7 +333,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.3.7</div>
+      <div class="about-version" id="aboutVersion">v1.4.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 

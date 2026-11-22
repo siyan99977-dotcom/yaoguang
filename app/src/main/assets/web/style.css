@@ -1811,6 +1811,7 @@ html[data-theme="light"] .drawer {
 
 .page-about { z-index: 75; }
 .page-share { z-index: 77; }
+.page-diagnose { z-index: 78; }
 
 .page-share code {
   padding: 1px 5px;
@@ -2380,4 +2381,96 @@ html[data-theme="light"] .drawer {
   height: 26px;
   padding: 0 10px;
   font-size: 10px;
+}
+
+/* ---------- 网络诊断 ---------- */
+
+.diag-section {
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.diag-title {
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--inline-code);
+}
+
+.diag-row {
+  display: flex;
+  gap: 12px;
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.diag-row .diag-key {
+  flex: 0 0 92px;
+  color: var(--text-3);
+}
+
+.diag-row .diag-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+
+.diag-btn {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.diag-btn:active { background: var(--hover); }
+.diag-btn:disabled { opacity: .45; }
+
+.diag-result {
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--inline-code);
+}
+
+.diag-result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.diag-result-head .status {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.diag-result.ok .status { color: var(--brand-text); }
+.diag-result.fail .status { color: var(--error); }
+
+.diag-result-detail {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--text-3);
+  word-break: break-all;
 }

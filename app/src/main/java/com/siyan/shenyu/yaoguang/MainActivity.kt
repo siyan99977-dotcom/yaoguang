@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -17,6 +19,8 @@ import android.os.Handler
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -55,7 +59,10 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.time.Instant
+import java.util.Locale
 import java.util.zip.ZipFile
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
@@ -72,6 +79,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private var pageReady = false
     private var streamCall: Call? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
+    private var lastSpeechId: String? = null
 
     private val streamClient by lazy {
         OkHttpClient.Builder()
@@ -251,6 +262,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         streamCall?.cancel()
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
         if (::webView.isInitialized) {
             webView.destroy()
         }
@@ -530,6 +544,69 @@ class MainActivity : ComponentActivity() {
 
         /** 读取工作区/存储里的文本文件（导入提示词用） */
         @JavascriptInterface
+        fun speak(text: String) {
+            runOnUiThread {
+                if (text.isBlank()) return@runOnUiThread
+                if (!ensureTts()) {
+                    pendingSpeech = text
+                } else {
+                    speakText(text)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopSpeak() {
+            runOnUiThread {
+                pendingSpeech = null
+                tts?.stop()
+                callJs("window.__onSpeakDone && window.__onSpeakDone()")
+            }
+        }
+
+        @JavascriptInterface
+        fun networkInfo(): String {
+            return try {
+                val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val network = manager.activeNetwork
+                val caps = if (network != null) manager.getNetworkCapabilities(network) else null
+
+                val type = when {
+                    caps == null -> "离线"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "移动网络"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "以太网"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                    else -> "其它"
+                }
+                val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                val metered = manager.isActiveNetworkMetered
+
+                var ip = ""
+                runCatching {
+                    NetworkInterface.getNetworkInterfaces().toList().forEach { nic ->
+                        if (ip.isNotEmpty() || nic.isLoopback || !nic.isUp) return@forEach
+                        nic.inetAddresses.toList().forEach { address ->
+                            if (ip.isEmpty() && address is Inet4Address && !address.isLoopbackAddress) {
+                                ip = address.hostAddress ?: ""
+                            }
+                        }
+                    }
+                }
+
+                JSONObject()
+                    .put("type", type)
+                    .put("connected", caps != null)
+                    .put("validated", validated)
+                    .put("metered", metered)
+                    .put("ip", ip)
+                    .toString()
+            } catch (e: Exception) {
+                JSONObject().put("type", "未知").put("connected", false).put("ip", "").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun readTextFile(path: String) {
             Thread {
                 try {
@@ -788,6 +865,60 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun ensureTts(): Boolean {
+        if (ttsReady) return true
+        if (tts == null) {
+            tts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.language = Locale.SIMPLIFIED_CHINESE
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+
+                        override fun onDone(utteranceId: String?) {
+                            if (utteranceId != null && utteranceId == lastSpeechId) {
+                                callJs("window.__onSpeakDone && window.__onSpeakDone()")
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?) {
+                            callJs("window.__onSpeakError && window.__onSpeakError('朗读失败')")
+                        }
+                    })
+                    ttsReady = true
+                    pendingSpeech?.let { text ->
+                        pendingSpeech = null
+                        speakText(text)
+                    }
+                } else {
+                    callJs("window.__onSpeakError && window.__onSpeakError('系统没有可用的语音引擎')")
+                }
+            }
+        }
+        return ttsReady
+    }
+
+    private fun speakText(text: String) {
+        val engine = tts ?: return
+        engine.stop()
+        val chunkSize = 3500
+        var index = 0
+        var first = true
+        while (index < text.length) {
+            val end = minOf(index + chunkSize, text.length)
+            val id = "ygs-$index"
+            lastSpeechId = id
+            engine.speak(
+                text.substring(index, end),
+                if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                null,
+                id,
+            )
+            first = false
+            index = end
+        }
+        callJs("window.__onSpeakStart && window.__onSpeakStart()")
+    }
 
     /** 把内置系统指令注入到请求体的 system 消息里（前端看不到明文） */
     private fun injectCorePrompt(bodyText: String): String {

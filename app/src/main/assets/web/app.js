@@ -47,6 +47,8 @@
     pendingFiles: [],
     uploading: false,
     renderLimit: 60,
+    diagResults: [],
+    speakingIndex: null,
     preserveScroll: false,
     pickerTab: 'image',
     pickerPicked: { image: {}, doc: {} },
@@ -130,6 +132,11 @@
     shareBack: $('shareBack'),
     shareInput: $('shareInput'),
     shareImportBtn: $('shareImportBtn'),
+    diagnoseEntry: $('diagnoseEntry'),
+    diagnosePage: $('diagnosePage'),
+    diagnoseBack: $('diagnoseBack'),
+    diagnoseBody: $('diagnoseBody'),
+    diagnoseCopy: $('diagnoseCopy'),
     importPromptBtn: $('importPromptBtn'),
     clearPromptBtn: $('clearPromptBtn'),
     pickerTitle: $('pickerTitle'),
@@ -1159,6 +1166,7 @@
     if (message.role === 'user') {
       add('编辑', 'edit');
     } else {
+      add('朗读', 'speak');
       add('重新生成', 'regen');
     }
     add('删除', 'delete');
@@ -2585,6 +2593,7 @@
       return;
     }
     stopStreaming();
+    stopSpeaking();
     state.renderLimit = 60;
     state.currentId = id;
     persistCurrent();
@@ -2595,6 +2604,7 @@
 
   function newChat() {
     stopStreaming();
+    stopSpeaking();
     state.renderLimit = 60;
     state.currentId = null;
     persistCurrent();
@@ -3078,6 +3088,8 @@
     if (action === 'copy') {
       copyText(message.content || '');
       showToast('已复制');
+    } else if (action === 'speak') {
+      speakMessage(index);
     } else if (action === 'delete') {
       deleteMessage(index);
     } else if (action === 'edit') {
@@ -3125,6 +3137,303 @@
       settingsPushed = false;
       try { history.back(); } catch (e) { /* ignore */ }
     }
+  }
+
+  /* ---------------- 本地朗读 ---------------- */
+
+  function speechText(text) {
+    return String(text || '')
+      .replace(/```[\s\S]*?```/g, ' 代码块 ')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/[*_~>]/g, '')
+      .replace(/\|/g, ' ')
+      .replace(/^-{3,}$/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function speakMessage(index) {
+    var session = currentSession();
+    var message = session && session.messages[index];
+    if (!message || !message.content) { showError('这条消息没有可朗读的正文'); return; }
+
+    if (!(window.Android && window.Android.speak)) {
+      showError('当前环境不支持朗读');
+      return;
+    }
+
+    if (state.speakingIndex === index) {
+      stopSpeaking();
+      return;
+    }
+
+    state.speakingIndex = index;
+    var text = speechText(message.content);
+    if (!text) { showError('没有可朗读的文字'); return; }
+    window.Android.speak(text);
+  }
+
+  function stopSpeaking() {
+    state.speakingIndex = null;
+    if (window.Android && window.Android.stopSpeak) {
+      try { window.Android.stopSpeak(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  window.__onSpeakStart = function () {
+    showToast('正在朗读，再点一次「朗读」可停止');
+  };
+  window.__onSpeakDone = function () {
+    state.speakingIndex = null;
+  };
+  window.__onSpeakError = function (message) {
+    state.speakingIndex = null;
+    showError(message || '朗读失败');
+  };
+
+  /* ---------------- 网络诊断 ---------------- */
+
+  var diagnosePushed = false;
+
+  function openDiagnosePage() {
+    if (els.diagnosePage.classList.contains('open')) return;
+    try {
+      history.pushState({ ygDiagnose: true }, '');
+      diagnosePushed = true;
+    } catch (e) {
+      diagnosePushed = false;
+    }
+    state.diagResults = [];
+    renderDiagnose();
+    els.diagnosePage.classList.add('open');
+  }
+
+  function closeDiagnoseVisual() {
+    els.diagnosePage.classList.remove('open');
+  }
+
+  function closeDiagnosePage() {
+    if (!els.diagnosePage.classList.contains('open')) return;
+    closeDiagnoseVisual();
+    if (diagnosePushed) {
+      diagnosePushed = false;
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function diagSection(title, rows) {
+    var box = document.createElement('div');
+    box.className = 'diag-section';
+    var head = document.createElement('div');
+    head.className = 'diag-title';
+    head.textContent = title;
+    box.appendChild(head);
+    rows.forEach(function (pair) {
+      var row = document.createElement('div');
+      row.className = 'diag-row';
+      var key = document.createElement('span');
+      key.className = 'diag-key';
+      key.textContent = pair[0];
+      var value = document.createElement('span');
+      value.className = 'diag-value';
+      value.textContent = pair[1];
+      row.appendChild(key);
+      row.appendChild(value);
+      box.appendChild(row);
+    });
+    return box;
+  }
+
+  function maskedKey(key) {
+    if (!key) return '未填写';
+    if (key.length <= 8) return '已填写（' + key.length + ' 位）';
+    return key.slice(0, 4) + '…' + key.slice(-4) + '（' + key.length + ' 位）';
+  }
+
+  function localNetworkInfo() {
+    try {
+      if (window.Android && window.Android.networkInfo) {
+        return JSON.parse(window.Android.networkInfo() || '{}');
+      }
+    } catch (e) { /* ignore */ }
+    return {};
+  }
+
+  function renderDiagnose() {
+    var body = els.diagnoseBody;
+    body.innerHTML = '';
+
+    body.appendChild(diagSection('应用信息', [
+      ['版本', 'v' + APP_VERSION],
+      ['Base URL', state.settings.baseUrl || '—'],
+      ['API Key', maskedKey(state.settings.apiKey)],
+      ['当前模型', state.settings.model || '—'],
+      ['深度思考', state.settings.thinking ? '开' : '关'],
+      ['智能搜索', state.settings.search ? '开' : '关']
+    ]));
+
+    var net = localNetworkInfo();
+    body.appendChild(diagSection('本机网络', [
+      ['网络类型', net.type || '未知'],
+      ['已联网', net.connected ? '是' : '否'],
+      ['可访问外网', net.validated ? '是' : '未知'],
+      ['计费网络', net.metered ? '是（移动数据/热点）' : '否'],
+      ['本机 IP', net.ip || '—']
+    ]));
+
+    var actions = document.createElement('div');
+    actions.className = 'diag-actions';
+    [
+      ['测试模型接口', diagTestModels],
+      ['测试对话接口', diagTestChat],
+      ['测试分享接口', diagTestShare],
+      ['刷新网络信息', function () { renderDiagnose(); }]
+    ].forEach(function (item) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'diag-btn';
+      button.textContent = item[0];
+      button.addEventListener('click', item[1]);
+      actions.appendChild(button);
+    });
+    body.appendChild(actions);
+
+    var results = document.createElement('div');
+    results.id = 'diagResults';
+    body.appendChild(results);
+    renderDiagResults();
+  }
+
+  function renderDiagResults() {
+    var box = document.getElementById('diagResults');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!state.diagResults.length) {
+      box.appendChild(makePickerMessage('还没有测试结果，点上面的按钮开始。'));
+      return;
+    }
+    state.diagResults.forEach(function (item) {
+      var card = document.createElement('div');
+      card.className = 'diag-result ' + (item.ok ? 'ok' : 'fail');
+
+      var head = document.createElement('div');
+      head.className = 'diag-result-head';
+      var title = document.createElement('span');
+      title.textContent = item.title;
+      var status = document.createElement('span');
+      status.className = 'status';
+      status.textContent = (item.ok ? '成功' : '失败') + ' · ' + item.ms + ' ms';
+      head.appendChild(title);
+      head.appendChild(status);
+
+      var detail = document.createElement('div');
+      detail.className = 'diag-result-detail';
+      detail.textContent = item.detail || '';
+
+      card.appendChild(head);
+      card.appendChild(detail);
+      box.appendChild(card);
+    });
+  }
+
+  function diagAddResult(title, ok, ms, detail) {
+    state.diagResults.unshift({
+      title: title,
+      ok: ok,
+      ms: ms,
+      detail: detail || ''
+    });
+    renderDiagResults();
+  }
+
+  function diagBaseUrl() {
+    return state.settings.baseUrl.trim().replace(/\/+$/, '');
+  }
+
+  async function diagTestModels() {
+    var started = performance.now();
+    try {
+      if (!state.settings.apiKey.trim()) throw new Error('没有填写 API Key');
+      var response = await fetch(diagBaseUrl() + '/models', {
+        headers: { Authorization: 'Bearer ' + state.settings.apiKey.trim() }
+      });
+      var ms = Math.round(performance.now() - started);
+      if (!response.ok) {
+        var text = '';
+        try { text = (await response.text()).slice(0, 200); } catch (e) { /* ignore */ }
+        throw new Error('HTTP ' + response.status + (text ? '：' + text : ''));
+      }
+      var json = await response.json();
+      var count = json && Array.isArray(json.data) ? json.data.length : 0;
+      diagAddResult('模型列表接口', true, ms, '返回 ' + count + ' 个模型');
+    } catch (e) {
+      diagAddResult('模型列表接口', false, Math.round(performance.now() - started), (e && e.message) || '请求失败');
+    }
+  }
+
+  async function diagTestChat() {
+    var started = performance.now();
+    try {
+      if (!state.settings.apiKey.trim()) throw new Error('没有填写 API Key');
+      var response = await fetch(diagBaseUrl() + '/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + state.settings.apiKey.trim()
+        },
+        body: JSON.stringify({
+          model: state.settings.model,
+          messages: [{ role: 'user', content: 'ping' }],
+          max_tokens: 1,
+          stream: false,
+          thinking: { type: 'disabled' }
+        })
+      });
+      var ms = Math.round(performance.now() - started);
+      if (!response.ok) {
+        var text = '';
+        try { text = (await response.text()).slice(0, 200); } catch (e) { /* ignore */ }
+        throw new Error('HTTP ' + response.status + (text ? '：' + text : ''));
+      }
+      diagAddResult('对话接口', true, ms, '模型 ' + state.settings.model + ' 响应正常');
+    } catch (e) {
+      diagAddResult('对话接口', false, Math.round(performance.now() - started), (e && e.message) || '请求失败');
+    }
+  }
+
+  async function diagTestShare() {
+    var started = performance.now();
+    try {
+      var response = await fetch('https://chat.deepseek.com/api/v0/share/content?share_id=diagnose-test', {
+        headers: { Accept: 'application/json' }
+      });
+      var ms = Math.round(performance.now() - started);
+      diagAddResult('分享接口连通性', true, ms, '可达，HTTP ' + response.status + '（非 200 属正常，说明网络通）');
+    } catch (e) {
+      diagAddResult('分享接口连通性', false, Math.round(performance.now() - started), (e && e.message) || '无法连接 chat.deepseek.com');
+    }
+  }
+
+  function diagnosticsText() {
+    var net = localNetworkInfo();
+    var lines = [
+      '神羽·瑶光 网络诊断',
+      '版本 v' + APP_VERSION,
+      'Base URL：' + (state.settings.baseUrl || '—'),
+      'API Key：' + maskedKey(state.settings.apiKey),
+      '模型：' + (state.settings.model || '—'),
+      '网络：' + (net.type || '未知') + '，已联网=' + (net.connected ? '是' : '否') + '，IP=' + (net.ip || '—')
+    ];
+    if (state.diagResults.length) {
+      lines.push('— 测试结果 —');
+      state.diagResults.forEach(function (item) {
+        lines.push((item.ok ? '[OK] ' : '[FAIL] ') + item.title + ' ' + item.ms + 'ms ' + item.detail);
+      });
+    }
+    return lines.join('\n');
   }
 
   var sharePushed = false;
@@ -3183,6 +3492,11 @@
   }
 
   window.addEventListener('popstate', function () {
+    if (els.diagnosePage && els.diagnosePage.classList.contains('open')) {
+      diagnosePushed = false;
+      closeDiagnoseVisual();
+      return;
+    }
     if (els.sharePage && els.sharePage.classList.contains('open')) {
       sharePushed = false;
       closeShareVisual();
@@ -3364,6 +3678,13 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  els.diagnoseEntry.addEventListener('click', openDiagnosePage);
+  els.diagnoseBack.addEventListener('click', closeDiagnosePage);
+  els.diagnoseCopy.addEventListener('click', function () {
+    copyText(diagnosticsText());
+    showToast('诊断信息已复制');
+  });
+
   els.importPromptBtn.addEventListener('click', openPromptPicker);
   els.clearPromptBtn.addEventListener('click', function () {
     state.settings.systemPrompt = '';
@@ -3501,13 +3822,14 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.3.7';
+  var APP_VERSION = '1.4.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
   setupPageSwipe(els.settingsPage, function () { closeSettings(true); });
   setupPageSwipe(els.aboutPage, function () { closeAbout(); });
   setupPageSwipe(els.sharePage, function () { closeSharePage(); });
+  setupPageSwipe(els.diagnosePage, function () { closeDiagnosePage(); });
 
   applyTheme();
   autosize();
