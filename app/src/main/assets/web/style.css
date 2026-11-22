@@ -1162,6 +1162,7 @@ html[data-theme="light"] .drawer {
 
 .toast {
   position: fixed;
+  z-index: 2000;
   left: 50%;
   bottom: 92px;
   z-index: 80;

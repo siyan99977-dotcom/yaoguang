@@ -16,7 +16,7 @@
     systemPrompt: '',
     privatePrompt: '',
     thinking: true,
-    effort: 'high',
+    effort: 'max',
     theme: 'system',
     font: 'system',
     customFontName: '',
@@ -186,6 +186,7 @@
     onboardFinish: $('onboardFinish'),
     onboardSkip: $('onboardSkip'),
     permList: $('permList'),
+    resetSettingsBtn: $('resetSettingsBtn'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -468,7 +469,7 @@
       context_window: 1048576,
       max_output_tokens: 393216,
       input_modalities: ['text', 'image'],
-      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
+      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'max' }
     },
     {
       id: 'deepseek-v4-pro',
@@ -476,7 +477,7 @@
       context_window: 1048576,
       max_output_tokens: 393216,
       input_modalities: ['text'],
-      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
+      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'max' }
     }
   ];
 
@@ -493,7 +494,7 @@
       name: id,
       context_window: 1048576,
       input_modalities: ['text'],
-      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
+      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'max' }
     };
   }
 
@@ -2122,6 +2123,7 @@
   function openImagePreview(src) {
     var mask = document.createElement('div');
     mask.className = 'image-preview';
+    raiseLayer(mask);
     var img = document.createElement('img');
     img.src = src;
     mask.appendChild(img);
@@ -2131,6 +2133,7 @@
 
   function openPlusSheet() {
     if (state.sending || state.compacting || state.uploading) return;
+    raiseModal(els.plusBackdrop, els.plusSheet);
     els.plusBackdrop.classList.add('open');
     els.plusSheet.classList.add('open');
   }
@@ -2237,6 +2240,7 @@
       try { state.workspacePath = window.Android.workspacePath(); } catch (e) { /* ignore */ }
     }
 
+    raiseModal(els.pickerBackdrop, els.picker);
     els.pickerBackdrop.classList.add('open');
     els.picker.classList.add('open');
     syncPickerTabs();
@@ -3174,6 +3178,7 @@
   /* ---------------- 分组管理面板 ---------------- */
 
   function openGroupSheet(mode, sessionId) {
+    raiseModal(els.groupBackdrop, els.groupSheet);
     state.groupSheetMode = mode || 'manage';
     state.movingSessionId = sessionId || null;
     els.groupSheetTitle.textContent = state.groupSheetMode === 'move' ? '移动到分组' : '分组管理';
@@ -3663,6 +3668,20 @@
   /* ---------------- 轻提示 ---------------- */
 
   var toastTimer = null;
+
+  var layerTop = 1000;
+
+  /** 新打开的弹层放到最上面，避免和之前打开的弹层重叠 */
+  function raiseLayer(el) {
+    if (!el) return;
+    layerTop += 2;
+    el.style.zIndex = String(layerTop);
+  }
+
+  function raiseModal(backdrop, sheet) {
+    raiseLayer(backdrop);
+    raiseLayer(sheet);
+  }
 
   function showToast(text, onUndo) {
     els.toastText.textContent = text;
@@ -4853,6 +4872,7 @@
   }
 
   function showCommandConfirm(command, note, action) {
+    raiseModal(els.confirmBackdrop, els.confirmSheet);
     confirmAction = action;
     if (els.confirmTitle) els.confirmTitle.textContent = '高危命令确认';
     if (els.confirmRisk) els.confirmRisk.textContent = note || '这条命令可能修改或删除数据';
@@ -4865,6 +4885,38 @@
     confirmAction = null;
     if (els.confirmBackdrop) els.confirmBackdrop.classList.remove('open');
     if (els.confirmSheet) els.confirmSheet.classList.remove('open');
+    if (els.confirmCmd) els.confirmCmd.hidden = false;
+    if (els.confirmOk) els.confirmOk.textContent = '确认执行';
+  }
+
+  /** 通用确认弹层：确认操作时复用同一套面板，并保证在最上层 */
+  function showAskSheet(title, message, okLabel, action) {
+    raiseModal(els.confirmBackdrop, els.confirmSheet);
+    confirmAction = action;
+    if (els.confirmTitle) els.confirmTitle.textContent = title;
+    if (els.confirmRisk) els.confirmRisk.textContent = message;
+    if (els.confirmCmd) {
+      els.confirmCmd.hidden = true;
+      els.confirmCmd.textContent = '';
+    }
+    if (els.confirmOk) els.confirmOk.textContent = okLabel || '确认';
+    if (els.confirmBackdrop) els.confirmBackdrop.classList.add('open');
+    if (els.confirmSheet) els.confirmSheet.classList.add('open');
+  }
+
+  function resetAllSettings() {
+    state.settings = JSON.parse(JSON.stringify(DEFAULTS));
+    saveSettings();
+    applyTheme();
+    applyFont();
+    applyAccent();
+    applyFontSize();
+    try {
+      if (window.Android && window.Android.setDisguise) window.Android.setDisguise('normal');
+    } catch (e) { /* ignore */ }
+    syncSettingUI();
+    renderModelList();
+    showToast('已恢复默认设置（对话、角色卡、分组不受影响）');
   }
 
   function executeDeviceCommand(card, command, risk) {
@@ -4984,6 +5036,7 @@
 
   function openCamera() {
     if (!els.cameraOverlay) return;
+    raiseLayer(els.cameraOverlay);
     if (!(window.Android && window.Android.requestCameraPermission)) {
       showError('当前环境不支持相机');
       return;
@@ -5446,6 +5499,7 @@
   }
 
   function openPinSheet(mode) {
+    raiseModal(els.pinBackdrop, els.pinSheet);
     state.pinMode = mode;
     els.pinTitle.textContent = mode === 'verify' ? '输入当前密码' : '设置应用锁';
     els.pinInput.value = '';
@@ -5819,6 +5873,7 @@
   }
 
   function openModelSheet() {
+    raiseModal(els.modelBackdrop, els.modelSheet);
     renderModelSheet();
     fetchModels(true);
     els.modelBackdrop.classList.add('open');
@@ -6013,6 +6068,17 @@
   if (els.pinOk) els.pinOk.addEventListener('click', submitPinSheet);
 
   /* 备份 */
+  if (els.resetSettingsBtn) {
+    els.resetSettingsBtn.addEventListener('click', function () {
+      showAskSheet(
+        '重置所有选项',
+        '将把主题、字体、字号、强调色、模型、提示词、设备命令、伪装等所有设置恢复为默认值。对话、角色卡、分组不会删除。',
+        '确认重置',
+        resetAllSettings
+      );
+    });
+  }
+
   if (els.exportBackupBtn) els.exportBackupBtn.addEventListener('click', exportBackup);
   if (els.importBackupBtn) {
     els.importBackupBtn.addEventListener('click', function () {
@@ -6312,7 +6378,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.1.2';
+  var APP_VERSION = '2.1.3';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
