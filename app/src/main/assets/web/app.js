@@ -16,7 +16,8 @@
     systemPrompt: '',
     thinking: true,
     effort: 'high',
-    theme: 'system'
+    theme: 'system',
+    autoCompact: true
   };
 
   var STORE_SETTINGS = 'yg.settings';
@@ -28,6 +29,9 @@
   var MAX_IMAGES_PER_MESSAGE = 4;
   var FIRST_BYTE_TIMEOUT = 120000;
   var IDLE_TIMEOUT = 90000;
+  var COMPACT_PERCENT = 0.9;
+  var COMPACT_MESSAGE_COUNT = 90;
+  var COMPACT_KEEP_MESSAGES = 8;
 
   var EFFORT_LABELS = { low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' };
 
@@ -38,6 +42,7 @@
     models: loadModelsCache(),
     pendingImages: [],
     sending: false,
+    compacting: false,
     controller: null,
     active: null,
     canRetry: false
@@ -60,6 +65,7 @@
     contextLine: $('contextLine'),
     contextText: $('contextText'),
     contextFill: $('contextFill'),
+    compactBtn: $('compactBtn'),
     errorBar: $('errorBar'),
     errorText: $('errorText'),
     errorClose: $('errorClose'),
@@ -81,6 +87,7 @@
     modelInput: $('modelInput'),
     sysInput: $('sysInput'),
     thinkSwitch: $('thinkSwitch'),
+    compactSwitch: $('compactSwitch'),
     effortField: $('effortField'),
     themeChips: $('themeChips'),
     modelChips: $('modelChips'),
@@ -321,6 +328,7 @@
     els.modelInput.value = state.settings.model;
     els.sysInput.value = state.settings.systemPrompt;
     els.thinkSwitch.setAttribute('aria-checked', String(!!state.settings.thinking));
+    els.compactSwitch.setAttribute('aria-checked', String(!!state.settings.autoCompact));
     els.effortField.hidden = !state.settings.thinking;
 
     markChips(els.themeChips, 'themeMode', state.settings.theme);
@@ -365,7 +373,7 @@
   function updateSendButton() {
     var hasText = els.input.value.trim().length > 0;
     var hasImages = state.pendingImages.length > 0;
-    els.sendBtn.disabled = !(hasText || hasImages) && !state.sending;
+    els.sendBtn.disabled = state.compacting ? true : (!(hasText || hasImages) && !state.sending);
     els.sendBtn.classList.toggle('sending', state.sending);
     els.sendBtn.setAttribute('aria-label', state.sending ? '停止' : '发送');
   }
@@ -398,27 +406,157 @@
     if (force || nearBottom) m.scrollTop = m.scrollHeight;
   }
 
+  /* ---------------- 上下文压缩 ---------------- */
+
+  function estimateContext(session) {
+    var chars = 0;
+    (session.messages || []).forEach(function (m) {
+      chars += (m.content || '').length + (m.reasoning || '').length;
+    });
+    return Math.round(chars / 1.5);
+  }
+
+  function contextUsed(session) {
+    if (!session) return 0;
+    for (var i = session.messages.length - 1; i >= 0; i--) {
+      var m = session.messages[i];
+      if (m.usage && m.usage.total) return m.usage.total;
+    }
+    return estimateContext(session);
+  }
+
+  function contextLimit() {
+    return modelMeta(state.settings.model).context_window || 1048576;
+  }
+
+  function shouldCompact(session) {
+    if (!session || !session.messages.length) return false;
+    if (session.messages.length >= COMPACT_MESSAGE_COUNT) return true;
+    return contextUsed(session) >= contextLimit() * COMPACT_PERCENT;
+  }
+
+  function updateCompactUI(active) {
+    state.compacting = active;
+    els.contextLine.classList.toggle('compacting', active);
+    if (active) {
+      els.contextLine.hidden = false;
+      els.contextText.textContent = '正在压缩上下文…';
+      els.compactBtn.hidden = true;
+    } else {
+      els.compactBtn.hidden = false;
+      updateContextBar();
+    }
+    updateSendButton();
+  }
+
+  function buildSummarySystem(session) {
+    var parts = [];
+    var basePrompt = state.settings.systemPrompt.trim();
+    if (basePrompt) parts.push(basePrompt);
+    if (session && session.summary) {
+      parts.push('【上一段对话的压缩摘要】\n' + session.summary);
+    }
+    return parts.join('\n\n');
+  }
+
+  /** 把当前会话摘要后开一个新会话，旧会话留在历史里 */
+  async function compactSession(session) {
+    if (!session || state.compacting || !state.settings.apiKey.trim()) return null;
+    if (session.messages.length < 4) return null;
+
+    updateCompactUI(true);
+    try {
+      var recent = session.messages.slice(-30).map(function (m) {
+        var text = m.content || (m.images && m.images.length ? '[图片]' : '');
+        return { role: m.role, content: text };
+      });
+
+      var instruction =
+        '你是对话摘要助手。把下面这段对话压缩成结构化中文摘要，用于之后无缝继续对话。' +
+        '要求：1) 保留用户目标、关键事实与数据、已确认的结论、未完成事项、用户偏好与语气；' +
+        '2) 删掉寒暄、重复和无关内容；3) 控制在 600 字以内；4) 直接输出摘要正文，不要客套话。';
+
+      var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
+      var response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + state.settings.apiKey.trim()
+        },
+        body: JSON.stringify({
+          model: state.settings.model.trim() || 'deepseek-flash',
+          stream: false,
+          thinking: { type: 'disabled' },
+          messages: [{ role: 'system', content: instruction }].concat(recent)
+        })
+      });
+
+      if (!response.ok) {
+        var raw = '';
+        try { raw = await response.text(); } catch (e) { /* ignore */ }
+        throw new Error(describeHttpError(response.status, raw));
+      }
+
+      var json = await response.json();
+      var summary = json && json.choices && json.choices[0] &&
+        json.choices[0].message && json.choices[0].message.content;
+      if (!summary || !summary.trim()) throw new Error('摘要为空');
+
+      var carried = session.summary ? session.summary + '\n\n' + summary : summary;
+      var newSession = {
+        id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        title: (session.title || '新对话').replace(/ · 续$/, '') + ' · 续',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        messages: [],
+        summary: carried.trim(),
+        compactedFrom: session.id,
+        pinned: false
+      };
+      state.sessions.unshift(newSession);
+      if (state.sessions.length > MAX_SESSIONS) state.sessions = state.sessions.slice(0, MAX_SESSIONS);
+      state.currentId = newSession.id;
+      persistCurrent();
+      persistSessions();
+      renderSessionList();
+      renderCurrent();
+      showToast('上下文已压缩，已为你开启新对话');
+      return newSession;
+    } catch (e) {
+      // 降级：压缩失败就保留最近若干条消息，至少别把上下文撑爆
+      if (session.messages.length > COMPACT_KEEP_MESSAGES) {
+        session.messages = session.messages.slice(-COMPACT_KEEP_MESSAGES);
+        persistSessions();
+        renderCurrent();
+        showToast('压缩失败，已保留最近 ' + session.messages.length + ' 条消息继续');
+      } else {
+        showError('压缩失败：' + ((e && e.message) || '未知错误'));
+      }
+      return session;
+    } finally {
+      updateCompactUI(false);
+    }
+  }
+
   /* ---------------- 上下文用量 ---------------- */
 
   function updateContextBar() {
     var session = currentSession();
-    var used = null;
-    if (session) {
-      for (var i = session.messages.length - 1; i >= 0; i--) {
-        var m = session.messages[i];
-        if (m.usage && m.usage.total) { used = m.usage.total; break; }
-      }
-    }
-    if (!used) {
+    if (!session || !session.messages.length) {
       els.contextLine.hidden = true;
+      els.compactBtn.hidden = true;
       return;
     }
-    var max = modelMeta(state.settings.model).context_window || 1048576;
+    var used = contextUsed(session);
+    var max = contextLimit();
     var pct = Math.min(1, used / max);
-    els.contextLine.hidden = false;
-    els.contextText.textContent = '上下文 ' + formatTokens(used) + ' / ' + formatTokens(max);
-    els.contextFill.style.width = (pct * 100).toFixed(2) + '%';
-    els.contextLine.classList.toggle('warn', pct >= 0.8);
+    els.contextLine.hidden = state.compacting;
+    if (!state.compacting) {
+      els.contextText.textContent = '上下文 ' + formatTokens(used) + ' / ' + formatTokens(max);
+      els.contextFill.style.width = (pct * 100).toFixed(2) + '%';
+      els.contextLine.classList.toggle('warn', pct >= 0.8);
+    }
+    els.compactBtn.hidden = state.compacting;
   }
 
   /* ---------------- Markdown 渲染 ---------------- */
@@ -824,6 +962,31 @@
     }, wait);
   }
 
+  function buildSummaryCard(summary) {
+    var card = document.createElement('div');
+    card.className = 'summary-card';
+
+    var head = document.createElement('div');
+    head.className = 'summary-head';
+    head.innerHTML =
+      '<span>来自上一段对话的摘要</span>' +
+      '<svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+    var body = document.createElement('div');
+    body.className = 'summary-body';
+    var inner = document.createElement('div');
+    inner.textContent = summary;
+    body.appendChild(inner);
+
+    head.addEventListener('click', function () {
+      card.classList.toggle('open');
+    });
+
+    card.appendChild(head);
+    card.appendChild(body);
+    return card;
+  }
+
   function renderCurrent() {
     els.messages.innerHTML = '';
     var session = currentSession();
@@ -834,6 +997,7 @@
       return;
     }
     setHasMessages(true);
+    if (session.summary) els.messages.appendChild(buildSummaryCard(session.summary));
     session.messages.forEach(function (m, index) {
       if (m.role === 'user') appendUserNode(m, index, false);
       else createAssistantNode(m, index, false);
@@ -1116,9 +1280,8 @@
 
   function buildApiMessages(session) {
     var out = [];
-    if (state.settings.systemPrompt.trim()) {
-      out.push({ role: 'system', content: state.settings.systemPrompt.trim() });
-    }
+    var system = buildSummarySystem(session);
+    if (system) out.push({ role: 'system', content: system });
     session.messages.forEach(function (m) {
       if (m.role === 'user') {
         var images = m.images || [];
@@ -1324,7 +1487,13 @@
     state.pendingImages = [];
     renderAttachments();
 
-    var session = ensureSession(text || '[图片]');
+    var session = currentSession();
+    if (session && state.settings.autoCompact && shouldCompact(session)) {
+      var compacted = await compactSession(session);
+      if (compacted) session = compacted;
+    }
+    if (!session) session = createSession(text || '[图片]');
+
     var message = { role: 'user', content: text, ts: Date.now() };
     if (images.length) message.images = images;
     session.messages.push(message);
@@ -1493,6 +1662,7 @@
     state.settings.baseUrl = els.baseInput.value.trim() || DEFAULTS.baseUrl;
     state.settings.model = els.modelInput.value.trim() || DEFAULTS.model;
     state.settings.systemPrompt = els.sysInput.value;
+    state.settings.autoCompact = els.compactSwitch.getAttribute('aria-checked') === 'true';
     saveSettings();
     syncSettingUI();
     closeSettings();
@@ -1517,6 +1687,23 @@
   });
 
   els.attachBtn.addEventListener('click', pickImage);
+
+  els.compactBtn.addEventListener('click', function () {
+    var session = currentSession();
+    if (!session || state.sending || state.compacting) return;
+    if (!state.settings.apiKey.trim()) {
+      showError('先去「设置」里填 API Key');
+      return;
+    }
+    if (!session.messages.length) return;
+    compactSession(session);
+  });
+
+  els.compactSwitch.addEventListener('click', function () {
+    state.settings.autoCompact = !state.settings.autoCompact;
+    saveSettings();
+    syncSettingUI();
+  });
 
   els.thinkBtn.addEventListener('click', function () {
     state.settings.thinking = !state.settings.thinking;

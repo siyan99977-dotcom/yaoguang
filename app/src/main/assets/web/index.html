@@ -97,6 +97,7 @@
     <div class="context-line" id="contextLine" hidden>
       <span id="contextText"></span>
       <span class="context-track"><i id="contextFill"></i></span>
+      <button class="compact-btn" id="compactBtn" title="压缩上下文并开启新对话">压缩</button>
     </div>
     <div class="input-card" id="inputCard">
       <div class="attachments" id="attachments" hidden></div>
@@ -182,6 +183,14 @@
         <div class="field-hint">关闭后直接输出答案</div>
       </div>
       <button class="switch" id="thinkSwitch" role="switch" aria-checked="true"><span></span></button>
+    </div>
+
+    <div class="field row-field">
+      <div>
+        <div class="field-label">自动压缩上下文</div>
+        <div class="field-hint">占用超过 90% 或消息超过 90 条时，自动摘要并开启新对话</div>
+      </div>
+      <button class="switch" id="compactSwitch" role="switch" aria-checked="true"><span></span></button>
     </div>
 
     <label class="field" id="effortField">
