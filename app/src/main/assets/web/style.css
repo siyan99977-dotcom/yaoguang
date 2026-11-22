@@ -2657,3 +2657,146 @@ html[data-theme="light"] .drawer {
   line-height: 20px;
   color: var(--text-3);
 }
+
+/* ---------- 抽屉：私密对话 / 分组 ---------- */
+
+.drawer-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.private-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.private-chat:active { background: var(--hover); }
+.private-chat .ico { width: 15px; height: 15px; }
+
+.drawer-private {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--ghost-fill);
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.drawer-private .link-btn { margin-left: auto; font-size: 12px; }
+
+.drawer-title {
+  display: flex;
+  align-items: center;
+}
+
+.drawer-title-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.drawer-title-btn .ico { width: 13px; height: 13px; }
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 4px 2px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--text-3);
+  cursor: pointer;
+  user-select: none;
+}
+
+.group-head:active { background: var(--sidebar-hover); }
+.group-head .chevron { transition: transform .2s var(--ease); }
+.group-head.collapsed .chevron { transform: rotate(-90deg); }
+.group-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-head-count { font-size: 10px; color: var(--text-3); }
+
+.group-sessions { display: flex; flex-direction: column; gap: 2px; }
+
+.session-move {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  display: none;
+  place-items: center;
+  cursor: pointer;
+}
+
+.session:hover .session-move,
+.session.active .session-move { display: grid; }
+.session-move .ico { width: 15px; height: 15px; }
+
+.group-create {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.group-create input {
+  flex: 1;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--inline-code);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.group-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.group-manage-row .group-name { flex: 1; font-size: 14px; color: var(--text); }
+.group-manage-row .mini-btn { height: 28px; padding: 0 10px; }
+
+.sheet-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--inline-code);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  margin-top: 8px;
+}

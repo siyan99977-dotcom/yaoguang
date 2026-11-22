@@ -30,6 +30,8 @@
   var STORE_CURRENT = 'yg.current';
   var STORE_MODELS = 'yg.models';
   var STORE_MODEL_STATUS = 'yg.modelStatus';
+  var STORE_GROUPS = 'yg.groups';
+  var STORE_GROUP_COLLAPSE = 'yg.groupCollapse';
   var MAX_SESSIONS = 60;
   var MAX_MESSAGES = 200;
   var MAX_IMAGES_PER_MESSAGE = 4;
@@ -49,6 +51,10 @@
     models: loadModelsCache(),
     modelStatus: loadModelStatus(),
     cards: loadCards(),
+    groups: loadGroups(),
+    groupCollapse: loadGroupCollapse(),
+    groupSheetMode: 'manage',
+    movingSessionId: null,
     pendingImages: [],
     pendingFiles: [],
     uploading: false,
@@ -138,6 +144,17 @@
     shareBack: $('shareBack'),
     shareInput: $('shareInput'),
     shareImportBtn: $('shareImportBtn'),
+    privateChatBtn: $('privateChatBtn'),
+    privateBanner: $('privateBanner'),
+    endPrivateBtn: $('endPrivateBtn'),
+    groupManageBtn: $('groupManageBtn'),
+    groupBackdrop: $('groupBackdrop'),
+    groupSheet: $('groupSheet'),
+    groupSheetTitle: $('groupSheetTitle'),
+    groupSheetBody: $('groupSheetBody'),
+    groupSheetClose: $('groupSheetClose'),
+    groupNameInput: $('groupNameInput'),
+    groupCreateBtn: $('groupCreateBtn'),
     diagnoseEntry: $('diagnoseEntry'),
     diagnosePage: $('diagnosePage'),
     diagnoseBack: $('diagnoseBack'),
@@ -195,7 +212,8 @@
   function loadSessions() {
     try {
       var arr = JSON.parse(localStorage.getItem(STORE_SESSIONS) || '[]');
-      return Array.isArray(arr) ? arr : [];
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (session) { return !session.private; });
     } catch (e) {
       return [];
     }
@@ -203,6 +221,24 @@
 
   function loadCurrentId() {
     return localStorage.getItem(STORE_CURRENT) || null;
+  }
+
+  function loadGroups() {
+    try {
+      var list = JSON.parse(localStorage.getItem(STORE_GROUPS) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function loadGroupCollapse() {
+    try {
+      var map = JSON.parse(localStorage.getItem(STORE_GROUP_COLLAPSE) || '{}');
+      return map && typeof map === 'object' ? map : {};
+    } catch (e) {
+      return {};
+    }
   }
 
   function loadCards() {
@@ -231,8 +267,9 @@
   }
 
   function persistSessions() {
+    var persistable = state.sessions.filter(function (session) { return !session.private; });
     try {
-      localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
+      localStorage.setItem(STORE_SESSIONS, JSON.stringify(persistable));
     } catch (e) {
       // 大概率是图片把配额撑爆了：先扔掉旧会话里的图片再存一次
       var cleaned = false;
@@ -243,7 +280,7 @@
         });
       });
       try {
-        localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
+        localStorage.setItem(STORE_SESSIONS, JSON.stringify(persistable));
         if (cleaned) showError('本地存储紧张，已清理旧会话里的图片');
       } catch (e2) {
         // 再退一步：丢掉非当前会话里的思考内容（只保留正文）
@@ -254,7 +291,7 @@
           });
         });
         try {
-          localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
+          localStorage.setItem(STORE_SESSIONS, JSON.stringify(persistable));
           showError('本地存储紧张，已精简旧会话的思考内容');
         } catch (e3) {
           showError('本地存储已满，历史对话保存失败（请删除部分旧会话）');
@@ -287,8 +324,12 @@
   });
 
   function persistCurrent() {
-    if (state.currentId) localStorage.setItem(STORE_CURRENT, state.currentId);
-    else localStorage.removeItem(STORE_CURRENT);
+    var current = currentSession();
+    if (state.currentId && current && !current.private) {
+      localStorage.setItem(STORE_CURRENT, state.currentId);
+    } else {
+      localStorage.removeItem(STORE_CURRENT);
+    }
   }
 
   function currentSession() {
@@ -2488,84 +2529,393 @@
     renderSessionList();
   }
 
+  function persistGroups() {
+    try {
+      localStorage.setItem(STORE_GROUPS, JSON.stringify(state.groups));
+    } catch (e) {
+      showError('分组保存失败（本地空间不足）');
+    }
+  }
+
+  function persistGroupCollapse() {
+    try {
+      localStorage.setItem(STORE_GROUP_COLLAPSE, JSON.stringify(state.groupCollapse));
+    } catch (e) { /* ignore */ }
+  }
+
+  function dropPrivateSessions() {
+    var hadPrivate = state.sessions.some(function (session) { return session.private; });
+    if (!hadPrivate) return false;
+    var current = currentSession();
+    state.sessions = state.sessions.filter(function (session) { return !session.private; });
+    if (current && current.private) {
+      state.currentId = null;
+      persistCurrent();
+    }
+    return true;
+  }
+
+  function startPrivateChat() {
+    stopStreaming();
+    stopSpeaking();
+    dropPrivateSessions();
+
+    var session = {
+      id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      title: '私密对话',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+      private: true
+    };
+    state.sessions.unshift(session);
+    state.currentId = session.id;
+    state.renderLimit = 60;
+    persistCurrent();
+    renderSessionList();
+    renderCurrent();
+    closeDrawer();
+    showToast('私密对话已开启：不写入本地记录，结束即消失');
+  }
+
+  function endPrivateChat(showTip) {
+    var had = dropPrivateSessions();
+    if (had) {
+      renderSessionList();
+      renderCurrent();
+      if (showTip !== false) showToast('私密对话已结束，内容未保存');
+    }
+  }
+
+  function sessionRow(session) {
+    var row = document.createElement('div');
+    row.className = 'session' + (session.id === state.currentId ? ' active' : '');
+    row.dataset.id = session.id;
+
+    var main = document.createElement('div');
+    main.className = 'session-main';
+
+    var name = document.createElement('div');
+    name.className = 'session-name';
+    name.textContent = session.title || '新对话';
+
+    var time = document.createElement('div');
+    time.className = 'session-time';
+    time.appendChild(document.createTextNode(relativeTime(session.updatedAt)));
+    var sep = document.createElement('span');
+    sep.className = 'dot-sep';
+    time.appendChild(sep);
+    time.appendChild(document.createTextNode(((session.messages || []).length) + ' 条'));
+
+    main.appendChild(name);
+    main.appendChild(time);
+
+    var move = document.createElement('button');
+    move.className = 'session-move';
+    move.setAttribute('aria-label', '移动到分组');
+    move.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 3h8v9H4z"/><path d="M12 13v5M9.5 15.5h5"/></svg>';
+    move.addEventListener('click', function (event) {
+      event.stopPropagation();
+      openGroupSheet('move', session.id);
+    });
+
+    var pin = document.createElement('button');
+    pin.className = 'session-pin' + (session.pinned ? ' on' : '');
+    pin.setAttribute('aria-label', session.pinned ? '取消置顶' : '置顶');
+    pin.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-.8 6.2 2.8 2.6H7l2.8-2.6L9 4zM12 13v7"/></svg>';
+    pin.addEventListener('click', function (event) {
+      event.stopPropagation();
+      togglePin(session.id);
+    });
+
+    var del = document.createElement('button');
+    del.className = 'session-del';
+    del.setAttribute('aria-label', '删除对话');
+    del.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+    del.addEventListener('click', function (event) {
+      event.stopPropagation();
+      deleteSession(session.id);
+    });
+
+    row.appendChild(main);
+    row.appendChild(move);
+    row.appendChild(pin);
+    row.appendChild(del);
+    row.addEventListener('click', function () { openSession(session.id); });
+    return row;
+  }
+
+  function groupHeader(name, key, count, collapsed) {
+    var head = document.createElement('div');
+    head.className = 'group-head' + (collapsed ? ' collapsed' : '');
+
+    var chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.setAttribute('class', 'ico tiny chevron');
+    chevron.setAttribute('viewBox', '0 0 24 24');
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M6 9l6 6 6-6');
+    chevron.appendChild(path);
+
+    var label = document.createElement('span');
+    label.className = 'group-head-name';
+    label.textContent = name;
+
+    var badge = document.createElement('span');
+    badge.className = 'group-head-count';
+    badge.textContent = count + ' 个';
+
+    head.appendChild(chevron);
+    head.appendChild(label);
+    head.appendChild(badge);
+    head.addEventListener('click', function () {
+      state.groupCollapse[key] = !state.groupCollapse[key];
+      persistGroupCollapse();
+      renderSessionList();
+    });
+    return head;
+  }
+
   function renderSessionList() {
     els.sessionList.innerHTML = '';
-    els.sessionCount.textContent = state.sessions.length + ' 个对话';
+    var visible = state.sessions.filter(function (session) { return !session.private; });
+    els.sessionCount.textContent = visible.length + ' 个对话';
+
+    var current = currentSession();
+    els.privateBanner.hidden = !(current && current.private);
 
     var query = (els.sessionSearch.value || '').trim().toLowerCase();
-    var list = state.sessions.slice();
+    var sortSessions = function (a, b) {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    };
 
     if (query) {
-      list = list.filter(function (session) {
+      var matched = visible.filter(function (session) {
         if ((session.title || '').toLowerCase().indexOf(query) >= 0) return true;
         return (session.messages || []).some(function (m) {
           return (m.content || '').toLowerCase().indexOf(query) >= 0;
         });
-      });
-    }
+      }).sort(sortSessions);
 
-    list.sort(function (a, b) {
-      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-      return b.updatedAt - a.updatedAt;
-    });
-
-    if (!list.length) {
-      var empty = document.createElement('div');
-      empty.className = 'drawer-empty';
-      empty.textContent = query ? '没有匹配的对话' : '还没有历史对话';
-      els.sessionList.appendChild(empty);
+      if (!matched.length) {
+        var empty = document.createElement('div');
+        empty.className = 'drawer-empty';
+        empty.textContent = '没有匹配的对话';
+        els.sessionList.appendChild(empty);
+        return;
+      }
+      matched.forEach(function (session) { els.sessionList.appendChild(sessionRow(session)); });
       return;
     }
 
-    list.forEach(function (session) {
-      var row = document.createElement('div');
-      row.className = 'session' + (session.id === state.currentId ? ' active' : '');
-      row.dataset.id = session.id;
-
-      var main = document.createElement('div');
-      main.className = 'session-main';
-
-      var name = document.createElement('div');
-      name.className = 'session-name';
-      name.textContent = session.title || '新对话';
-
-      var time = document.createElement('div');
-      time.className = 'session-time';
-      time.appendChild(document.createTextNode(relativeTime(session.updatedAt)));
-      var sep = document.createElement('span');
-      sep.className = 'dot-sep';
-      time.appendChild(sep);
-      var count = (session.messages || []).length;
-      time.appendChild(document.createTextNode(count + ' 条'));
-
-      main.appendChild(name);
-      main.appendChild(time);
-
-      var pin = document.createElement('button');
-      pin.className = 'session-pin' + (session.pinned ? ' on' : '');
-      pin.setAttribute('aria-label', session.pinned ? '取消置顶' : '置顶');
-      pin.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-.8 6.2 2.8 2.6H7l2.8-2.6L9 4zM12 13v7"/></svg>';
-      pin.addEventListener('click', function (event) {
-        event.stopPropagation();
-        togglePin(session.id);
-      });
-
-      var del = document.createElement('button');
-      del.className = 'session-del';
-      del.setAttribute('aria-label', '删除对话');
-      del.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
-      del.addEventListener('click', function (event) {
-        event.stopPropagation();
-        deleteSession(session.id);
-      });
-
-      row.appendChild(main);
-      row.appendChild(pin);
-      row.appendChild(del);
-      row.addEventListener('click', function () { openSession(session.id); });
-
-      els.sessionList.appendChild(row);
+    var groups = state.groups.slice().sort(function (a, b) {
+      return (a.order || 0) - (b.order || 0);
     });
+
+    if (!groups.length) {
+      var all = visible.slice().sort(sortSessions);
+      if (!all.length) {
+        var emptyAll = document.createElement('div');
+        emptyAll.className = 'drawer-empty';
+        emptyAll.textContent = '还没有历史对话';
+        els.sessionList.appendChild(emptyAll);
+        return;
+      }
+      all.forEach(function (session) { els.sessionList.appendChild(sessionRow(session)); });
+      return;
+    }
+
+    groups.forEach(function (group) {
+      var sessions = visible.filter(function (session) {
+        return (session.groupId || '') === group.id;
+      }).sort(sortSessions);
+
+      var collapsed = !!state.groupCollapse[group.id];
+      els.sessionList.appendChild(groupHeader(group.name, group.id, sessions.length, collapsed));
+      if (!collapsed) {
+        var wrap = document.createElement('div');
+        wrap.className = 'group-sessions';
+        sessions.forEach(function (session) { wrap.appendChild(sessionRow(session)); });
+        if (!sessions.length) {
+          var hint = document.createElement('div');
+          hint.className = 'drawer-empty';
+          hint.textContent = '这个分组还没有对话';
+          wrap.appendChild(hint);
+        }
+        els.sessionList.appendChild(wrap);
+      }
+    });
+
+    var groupIds = groups.map(function (group) { return group.id; });
+    var ungrouped = visible.filter(function (session) {
+      return !session.groupId || groupIds.indexOf(session.groupId) < 0;
+    }).sort(sortSessions);
+
+    if (ungrouped.length) {
+      var key = '__ungrouped';
+      var collapsedUngrouped = !!state.groupCollapse[key];
+      els.sessionList.appendChild(groupHeader('未分组', key, ungrouped.length, collapsedUngrouped));
+      if (!collapsedUngrouped) {
+        var wrapUngrouped = document.createElement('div');
+        wrapUngrouped.className = 'group-sessions';
+        ungrouped.forEach(function (session) { wrapUngrouped.appendChild(sessionRow(session)); });
+        els.sessionList.appendChild(wrapUngrouped);
+      }
+    }
+  }
+
+  /* ---------------- 分组管理面板 ---------------- */
+
+  function openGroupSheet(mode, sessionId) {
+    state.groupSheetMode = mode || 'manage';
+    state.movingSessionId = sessionId || null;
+    els.groupSheetTitle.textContent = state.groupSheetMode === 'move' ? '移动到分组' : '分组管理';
+    renderGroupSheet();
+    els.groupBackdrop.classList.add('open');
+    els.groupSheet.classList.add('open');
+  }
+
+  function closeGroupSheet() {
+    els.groupBackdrop.classList.remove('open');
+    els.groupSheet.classList.remove('open');
+  }
+
+  function groupSheetItem(label, active, onPick) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sheet-item' + (active ? ' selected' : '');
+    var text = document.createElement('span');
+    text.textContent = label;
+    button.appendChild(text);
+    if (active) {
+      var check = document.createElement('span');
+      check.className = 'check';
+      check.textContent = '✓';
+      button.appendChild(check);
+    }
+    button.addEventListener('click', onPick);
+    return button;
+  }
+
+  function renderGroupSheet() {
+    var body = els.groupSheetBody;
+    body.innerHTML = '';
+
+    if (state.groupSheetMode === 'move') {
+      var session = null;
+      for (var i = 0; i < state.sessions.length; i++) {
+        if (state.sessions[i].id === state.movingSessionId) { session = state.sessions[i]; break; }
+      }
+      body.appendChild(groupSheetItem('不分组', session && !session.groupId ? true : false, function () {
+        moveSessionToGroup('');
+      }));
+      state.groups.forEach(function (group) {
+        body.appendChild(groupSheetItem(group.name, session && session.groupId === group.id, function () {
+          moveSessionToGroup(group.id);
+        }));
+      });
+      return;
+    }
+
+    if (!state.groups.length) {
+      var empty = document.createElement('div');
+      empty.className = 'drawer-empty';
+      empty.textContent = '还没有分组，先在下面创建一个。';
+      body.appendChild(empty);
+      return;
+    }
+
+    state.groups.forEach(function (group) {
+      var row = document.createElement('div');
+      row.className = 'group-manage-row';
+
+      var name = document.createElement('span');
+      name.className = 'group-name';
+      name.textContent = group.name;
+
+      var rename = document.createElement('button');
+      rename.type = 'button';
+      rename.className = 'mini-btn';
+      rename.textContent = '重命名';
+      rename.addEventListener('click', function () {
+        row.innerHTML = '';
+        var input = document.createElement('input');
+        input.className = 'sheet-input';
+        input.value = group.name;
+        var save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'mini-btn';
+        save.textContent = '保存';
+        save.addEventListener('click', function () {
+          var value = input.value.trim();
+          if (!value) { showError('名称不能为空'); return; }
+          group.name = value;
+          persistGroups();
+          renderGroupSheet();
+          renderSessionList();
+        });
+        row.appendChild(input);
+        row.appendChild(save);
+        input.focus();
+      });
+
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'mini-btn';
+      remove.textContent = '删除';
+      remove.addEventListener('click', function () {
+        state.groups = state.groups.filter(function (item) { return item.id !== group.id; });
+        state.sessions.forEach(function (item) {
+          if (item.groupId === group.id) item.groupId = '';
+        });
+        persistGroups();
+        persistSessions();
+        renderGroupSheet();
+        renderSessionList();
+        showToast('分组已删除，对话回到未分组');
+      });
+
+      row.appendChild(name);
+      row.appendChild(rename);
+      row.appendChild(remove);
+      body.appendChild(row);
+    });
+  }
+
+  function moveSessionToGroup(groupId) {
+    var session = null;
+    for (var i = 0; i < state.sessions.length; i++) {
+      if (state.sessions[i].id === state.movingSessionId) { session = state.sessions[i]; break; }
+    }
+    if (session) {
+      if (groupId) session.groupId = groupId;
+      else delete session.groupId;
+      persistSessions();
+      renderSessionList();
+      showToast(groupId ? '已移动到分组' : '已移出分组');
+    }
+    closeGroupSheet();
+  }
+
+  function createGroupFromInput() {
+    var value = (els.groupNameInput.value || '').trim();
+    if (!value) { showError('先填分组名称'); return; }
+    var group = {
+      id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      name: value,
+      order: state.groups.length,
+      createdAt: Date.now()
+    };
+    state.groups.push(group);
+    persistGroups();
+    els.groupNameInput.value = '';
+    if (state.groupSheetMode === 'move' && state.movingSessionId) {
+      moveSessionToGroup(group.id);
+    } else {
+      renderGroupSheet();
+      renderSessionList();
+      showToast('分组已创建：' + value);
+    }
   }
 
   function openDrawer() {
@@ -2849,6 +3199,7 @@
     }
     stopStreaming();
     stopSpeaking();
+    dropPrivateSessions();
     state.renderLimit = 60;
     state.currentId = id;
     persistCurrent();
@@ -2860,6 +3211,7 @@
   function newChat() {
     stopStreaming();
     stopSpeaking();
+    dropPrivateSessions();
     state.renderLimit = 60;
     state.currentId = null;
     persistCurrent();
@@ -3254,7 +3606,7 @@
     renderAttachments();
 
     var session = currentSession();
-    if (session && state.settings.autoCompact && shouldCompact(session)) {
+    if (session && !session.private && state.settings.autoCompact && shouldCompact(session)) {
       var compacted = await compactSession(session);
       if (compacted) session = compacted;
     }
@@ -4279,6 +4631,21 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  if (els.privateChatBtn) els.privateChatBtn.addEventListener('click', startPrivateChat);
+  if (els.endPrivateBtn) els.endPrivateBtn.addEventListener('click', function () { endPrivateChat(true); });
+  if (els.groupManageBtn) els.groupManageBtn.addEventListener('click', function () { openGroupSheet('manage'); });
+  if (els.groupSheetClose) els.groupSheetClose.addEventListener('click', closeGroupSheet);
+  if (els.groupBackdrop) els.groupBackdrop.addEventListener('click', closeGroupSheet);
+  if (els.groupCreateBtn) els.groupCreateBtn.addEventListener('click', createGroupFromInput);
+  if (els.groupNameInput) {
+    els.groupNameInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        createGroupFromInput();
+      }
+    });
+  }
+
   els.diagnoseEntry.addEventListener('click', openDiagnosePage);
   els.diagnoseBack.addEventListener('click', closeDiagnosePage);
   els.diagnoseCopy.addEventListener('click', function () {
@@ -4474,7 +4841,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.5.0';
+  var APP_VERSION = '1.6.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
