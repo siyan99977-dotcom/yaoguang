@@ -630,6 +630,79 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun saveFontFile(path: String) {
+            Thread {
+                try {
+                    val raw = if (path.startsWith("file://")) Uri.parse(path).path ?: path else path
+                    val source = File(raw)
+                    if (!source.exists()) throw IllegalStateException("字体文件不存在")
+                    if (source.length() > 30L * 1024 * 1024) throw IllegalStateException("字体超过 30 MB")
+                    val dir = File(filesDir, "fonts")
+                    if (!dir.exists()) dir.mkdirs()
+                    val extension = source.extension.lowercase().ifBlank { "ttf" }
+                    val dest = File(dir, "custom.$extension")
+                    source.copyTo(dest, overwrite = true)
+                    val payload = JSONObject()
+                        .put("url", "file://" + dest.absolutePath)
+                        .put("name", source.name)
+                    webView.post {
+                        callJs(
+                            "window.__onFontImported && window.__onFontImported(" +
+                                JSONObject.quote(payload.toString()) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onFontError && window.__onFontError(" +
+                                JSONObject.quote(e.message ?: "字体导入失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun clearFontFile() {
+            Thread {
+                runCatching { File(filesDir, "fonts").deleteRecursively() }
+                webView.post { callJs("window.__onFontCleared && window.__onFontCleared()") }
+            }.start()
+        }
+
+        /** 读取角色卡：.json 直接读，.png 读内嵌 chara 文本块 */
+        @JavascriptInterface
+        fun readCardFile(path: String) {
+            Thread {
+                try {
+                    val raw = if (path.startsWith("file://")) Uri.parse(path).path ?: path else path
+                    val file = File(raw)
+                    if (!file.exists()) throw IllegalStateException("文件不存在")
+                    if (file.length() > 20L * 1024 * 1024) throw IllegalStateException("角色卡文件超过 20 MB")
+                    val json = if (file.extension.lowercase() == "png") {
+                        extractPngCardJson(file.readBytes())
+                    } else {
+                        file.readText()
+                    }
+                    if (json.isBlank()) throw IllegalStateException("没有找到角色卡数据")
+                    webView.post {
+                        callJs(
+                            "window.__onCardFile && window.__onCardFile(" +
+                                JSONObject.quote(file.name) + "," + JSONObject.quote(json) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onCardError && window.__onCardError(" +
+                                JSONObject.quote(e.message ?: "读取角色卡失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun hasMediaPermission(): Boolean {
             return ContextCompat.checkSelfPermission(
                 this@MainActivity,
@@ -1151,6 +1224,62 @@ class MainActivity : ComponentActivity() {
         if (value.isBlank()) return System.currentTimeMillis()
         return runCatching { Instant.parse(value).toEpochMilli() }
             .getOrElse { System.currentTimeMillis() }
+    }
+
+    private fun ByteArray.indexOfByte(value: Byte, from: Int = 0): Int {
+        for (index in from until size) {
+            if (this[index] == value) return index
+        }
+        return -1
+    }
+
+    private fun extractPngCardJson(bytes: ByteArray): String {
+        if (bytes.size < 8 || bytes[0] != 0x89.toByte() || bytes[1] != 0x50.toByte()) {
+            throw IllegalStateException("不是有效的 PNG 文件")
+        }
+        var offset = 8
+        while (offset + 12 <= bytes.size) {
+            val length = ((bytes[offset].toInt() and 0xFF) shl 24) or
+                ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+                ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+                (bytes[offset + 3].toInt() and 0xFF)
+            if (length < 0 || offset + 12 + length > bytes.size) break
+
+            val type = String(bytes, offset + 4, 4, Charsets.US_ASCII)
+            val data = bytes.copyOfRange(offset + 8, offset + 8 + length)
+            var text: String? = null
+
+            if (type == "tEXt") {
+                val zero = data.indexOfByte(0)
+                if (zero > 0) {
+                    val keyword = String(data, 0, zero, Charsets.ISO_8859_1)
+                    if (keyword == "chara") {
+                        text = String(data, zero + 1, data.size - zero - 1, Charsets.ISO_8859_1)
+                    }
+                }
+            } else if (type == "iTXt") {
+                val zero = data.indexOfByte(0)
+                if (zero > 0) {
+                    val keyword = String(data, 0, zero, Charsets.ISO_8859_1)
+                    if (keyword == "chara") {
+                        var cursor = zero + 3 // 跳过 NUL + compression flag + method
+                        val langEnd = data.indexOfByte(0, cursor)
+                        cursor = if (langEnd >= 0) langEnd + 1 else cursor
+                        val transEnd = data.indexOfByte(0, cursor)
+                        cursor = if (transEnd >= 0) transEnd + 1 else cursor
+                        text = String(data, cursor, data.size - cursor, Charsets.UTF_8)
+                    }
+                }
+            }
+
+            if (text != null) {
+                return runCatching {
+                    String(Base64.decode(text.trim(), Base64.DEFAULT), Charsets.UTF_8)
+                }.getOrElse { text }
+            }
+            offset += 12 + length
+        }
+        throw IllegalStateException("PNG 里没有内嵌角色卡（chara）数据")
     }
 
     private fun workspaceDir(): File {

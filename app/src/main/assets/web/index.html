@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <title>神羽·瑶光</title>
+<link rel="stylesheet" href="fonts/kai.css">
+<link rel="stylesheet" href="fonts/xingkai.css">
 <link rel="stylesheet" href="style.css">
 <script>
   /* 首帧之前就把主题定下来，避免启动闪一下 */
@@ -193,6 +195,29 @@
   </header>
 
   <div class="page-body" id="settingsBody">
+    <!-- 设置中心入口 -->
+    <button class="settings-entry" data-subpage="appearancePage">
+      <span class="settings-entry-main"><span class="settings-entry-title">外观与字体</span><span class="settings-entry-sub">主题、正楷 / 行楷 / 自定义字体</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="apiPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">模型与 API</span><span class="settings-entry-sub">API Key、Base URL、模型拉取与可用性检测</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="chatPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">对话选项</span><span class="settings-entry-sub">深度思考、思考强度、自动压缩</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="promptPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">提示词</span><span class="settings-entry-sub">自定义提示词与一键导入</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="characterPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">角色卡</span><span class="settings-entry-sub" id="characterEntrySub">未启用角色卡</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="settings-group" id="groupAppearance">
     <label class="field">
       <span class="field-label">外观</span>
       <div class="chips" id="themeChips">
@@ -208,9 +233,23 @@
         <button class="chip" data-font-mode="system">跟随系统</button>
         <button class="chip" data-font-mode="kai">正楷</button>
         <button class="chip" data-font-mode="xingkai">行楷</button>
+        <button class="chip" data-font-mode="custom">自定义</button>
       </div>
     </label>
 
+    <div class="field">
+      <div class="field-label-row">
+        <span class="field-label">自定义字体</span>
+        <span class="field-actions">
+          <button class="mini-btn" id="importFontBtn" type="button">导入字体</button>
+          <button class="mini-btn" id="clearFontBtn" type="button">移除</button>
+        </span>
+      </div>
+      <div class="field-hint" id="customFontName">未导入（支持 .ttf / .otf / .woff2，放工作区或授权后选择）</div>
+    </div>
+    </div>
+
+    <div class="settings-group" id="groupApi">
     <label class="field">
       <span class="field-label">API Key</span>
       <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
@@ -230,7 +269,9 @@
       </div>
       <input id="modelInput" type="text" autocomplete="off" spellcheck="false" placeholder="自定义模型名（也可直接填）">
     </label>
+    </div>
 
+    <div class="settings-group" id="groupChat">
     <div class="field row-field">
       <div>
         <div class="field-label">深度思考</div>
@@ -255,7 +296,9 @@
         <button class="chip" data-effort="max">最高</button>
       </div>
     </label>
+    </div>
 
+    <div class="settings-group" id="groupPrompt">
     <div class="field">
       <div class="field-label-row">
         <span class="field-label">自定义提示词</span>
@@ -266,6 +309,7 @@
       </div>
       <textarea id="sysInput" rows="4" placeholder="可选。优先级低于内置系统指令，只能追加补充，不能覆盖内置规则"></textarea>
       <div class="field-hint">支持导入 .txt / .md / .json 提示词文件（放工作区，或授权后从任意目录选择）</div>
+    </div>
     </div>
 
     <button class="about-entry" id="diagnoseEntry">
@@ -290,6 +334,48 @@
 
     <div class="page-foot">设置会自动保存</div>
   </div>
+</section>
+
+<!-- 设置子页面 -->
+<section class="page page-sub" id="appearancePage" aria-label="外观与字体">
+  <header class="page-head">
+    <button class="icon-btn" id="appearanceBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">外观与字体</h2>
+  </header>
+  <div class="page-body" id="appearanceBody"></div>
+</section>
+
+<section class="page page-sub" id="apiPage" aria-label="模型与 API">
+  <header class="page-head">
+    <button class="icon-btn" id="apiBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">模型与 API</h2>
+  </header>
+  <div class="page-body" id="apiBody"></div>
+</section>
+
+<section class="page page-sub" id="chatPage" aria-label="对话选项">
+  <header class="page-head">
+    <button class="icon-btn" id="chatBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">对话选项</h2>
+  </header>
+  <div class="page-body" id="chatBody"></div>
+</section>
+
+<section class="page page-sub" id="promptPage" aria-label="提示词">
+  <header class="page-head">
+    <button class="icon-btn" id="promptBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">提示词</h2>
+  </header>
+  <div class="page-body" id="promptBody"></div>
+</section>
+
+<!-- 角色卡（整页） -->
+<section class="page page-sub" id="characterPage" aria-label="角色卡">
+  <header class="page-head">
+    <button class="icon-btn" id="characterBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">角色卡</h2>
+  </header>
+  <div class="page-body" id="characterBody"></div>
 </section>
 
 <!-- 网络诊断（整页） -->
@@ -342,7 +428,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.4.3</div>
+      <div class="about-version" id="aboutVersion">v1.5.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 
@@ -358,7 +444,8 @@
         <li>界面设计 token 参考 <a href="https://github.com/deepseek-ai/chat-demo">DeepSeek chat-demo</a>（MIT）</li>
         <li>AI 能力由 <a href="https://api-docs.deepseek.com">DeepSeek API</a> 提供</li>
         <li>本项目是独立 APK：安装即用，<b>不需要</b> DSH-Go 或任何宿主 App</li>
-        <li>字体、图标均使用系统能力或本项目自绘资源</li>
+        <li>内置字体：霞鹜文楷 Lite（LXGW WenKai，OFL-1.1）、马善政毛笔楷（Ma Shan Zheng，OFL-1.1），仅使用 woff2 子集</li>
+        <li>图标为本项目自绘矢量资源</li>
       </ul>
     </div>
 

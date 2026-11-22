@@ -18,6 +18,9 @@
     effort: 'high',
     theme: 'system',
     font: 'system',
+    customFontName: '',
+    customFontUrl: '',
+    activeCardId: '',
     autoCompact: true,
     search: false
   };
@@ -45,6 +48,7 @@
     currentId: loadCurrentId(),
     models: loadModelsCache(),
     modelStatus: loadModelStatus(),
+    cards: loadCards(),
     pendingImages: [],
     pendingFiles: [],
     uploading: false,
@@ -148,6 +152,25 @@
     effortField: $('effortField'),
     themeChips: $('themeChips'),
     fontChips: $('fontChips'),
+    importFontBtn: $('importFontBtn'),
+    clearFontBtn: $('clearFontBtn'),
+    customFontName: $('customFontName'),
+    appearancePage: $('appearancePage'),
+    appearanceBack: $('appearanceBack'),
+    appearanceBody: $('appearanceBody'),
+    apiPage: $('apiPage'),
+    apiBack: $('apiBack'),
+    apiBody: $('apiBody'),
+    chatPage: $('chatPage'),
+    chatBack: $('chatBack'),
+    chatBody: $('chatBody'),
+    promptPage: $('promptPage'),
+    promptBack: $('promptBack'),
+    promptBody: $('promptBody'),
+    characterPage: $('characterPage'),
+    characterBack: $('characterBack'),
+    characterBody: $('characterBody'),
+    characterEntrySub: $('characterEntrySub'),
     effortChips: $('effortChips'),
     modelSheet: $('modelSheet'),
     modelBackdrop: $('modelBackdrop'),
@@ -180,6 +203,15 @@
 
   function loadCurrentId() {
     return localStorage.getItem(STORE_CURRENT) || null;
+  }
+
+  function loadCards() {
+    try {
+      var list = JSON.parse(localStorage.getItem('yg.cards') || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
   }
 
   function loadModelStatus() {
@@ -553,15 +585,47 @@
     return false;
   }
 
+  function injectCustomFont(url) {
+    var style = document.getElementById('customFontStyle');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'customFontStyle';
+      document.head.appendChild(style);
+    }
+    style.textContent = '@font-face{font-family:"YaoguangCustom";src:url("' + url + '");font-display:swap;}';
+  }
+
+  function updateCustomFontLabel() {
+    if (!els.customFontName) return;
+    if (state.settings.customFontUrl && state.settings.customFontName) {
+      els.customFontName.textContent = '当前：' + state.settings.customFontName;
+    } else {
+      els.customFontName.textContent = '未导入（支持 .ttf / .otf / .woff2，放工作区或授权后选择）';
+    }
+  }
+
   function applyFont() {
     var mode = state.settings.font || 'system';
-    document.documentElement.dataset.font = mode;
-    if (mode !== 'system' && !fontFallbackWarned && !fontAvailable(mode)) {
-      fontFallbackWarned = true;
-      setTimeout(function () {
-        showToast('本机没有安装楷体/行楷字体，已回退到系统衬线字体');
-      }, 600);
+
+    if (mode === 'custom') {
+      if (!state.settings.customFontUrl) {
+        state.settings.font = 'system';
+        mode = 'system';
+      } else {
+        injectCustomFont(state.settings.customFontUrl);
+        document.documentElement.style.setProperty(
+          '--font',
+          '"YaoguangCustom", -apple-system, system-ui, "Noto Sans SC", "PingFang SC", sans-serif'
+        );
+      }
     }
+
+    if (mode !== 'custom') {
+      document.documentElement.style.removeProperty('--font');
+    }
+    document.documentElement.dataset.font = mode;
+    if (els.fontChips) markChips(els.fontChips, 'fontMode', state.settings.font);
+    updateCustomFontLabel();
   }
 
   /* ---------------- 界面同步 ---------------- */
@@ -723,6 +787,8 @@
 
   function buildSummarySystem(session) {
     var parts = [];
+    var card = activeCard();
+    if (card) parts.push(cardPromptBlock(card));
     var basePrompt = state.settings.systemPrompt.trim();
     if (basePrompt) {
       // 用户自定义始终排在原生内置指令之后，且明确标注为「附加要求」，不能覆盖内置规则
@@ -1737,6 +1803,26 @@
     showError('当前环境不支持导入提示词文件');
   }
 
+  function openFontPicker() {
+    if (state.sending || state.compacting || state.uploading) return;
+    state.pickerMode = 'font';
+    if (window.Android && window.Android.listDir) {
+      showPicker('font');
+      return;
+    }
+    showError('当前环境不支持导入字体');
+  }
+
+  function openCardPicker() {
+    if (state.sending || state.compacting || state.uploading) return;
+    state.pickerMode = 'card';
+    if (window.Android && window.Android.listDir) {
+      showPicker('card');
+      return;
+    }
+    showError('当前环境不支持导入角色卡');
+  }
+
   function openImportPicker() {
     if (state.sending || state.compacting || state.uploading) return;
     state.pickerMode = 'import';
@@ -1749,11 +1835,14 @@
 
   function showPicker(mode) {
     state.pickerMode = mode || 'attach';
-    var isFileOnly = state.pickerMode === 'import' || state.pickerMode === 'prompt';
+    var isFileOnly = state.pickerMode === 'import' || state.pickerMode === 'prompt' ||
+      state.pickerMode === 'font' || state.pickerMode === 'card';
     if (els.pickerTitle) {
       els.pickerTitle.textContent =
         state.pickerMode === 'import' ? '导入聊天记录'
         : state.pickerMode === 'prompt' ? '导入提示词'
+        : state.pickerMode === 'font' ? '导入字体'
+        : state.pickerMode === 'card' ? '导入角色卡'
         : '添加附件';
     }
     var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
@@ -1983,6 +2072,16 @@
       promptHint.className = 'picker-warn';
       promptHint.textContent = '选择 .txt / .md / .json 提示词文件。提示词只作「附加要求」，优先级低于内置系统指令。';
       els.pickerBody.appendChild(promptHint);
+    } else if (state.pickerMode === 'font') {
+      var fontHint = document.createElement('div');
+      fontHint.className = 'picker-warn';
+      fontHint.textContent = '选择 .ttf / .otf / .woff2 字体文件（≤30MB）。导入后会自动切换到该字体。';
+      els.pickerBody.appendChild(fontHint);
+    } else if (state.pickerMode === 'card') {
+      var cardHint = document.createElement('div');
+      cardHint.className = 'picker-warn';
+      cardHint.textContent = '选择角色卡 .json 或内嵌角色卡的 .png（Tavern V1 / Character Card V2/V3）。';
+      els.pickerBody.appendChild(cardHint);
     }
 
     if (els.pickerBar) {
@@ -2039,11 +2138,17 @@
       var ext = (item.ext || '').toLowerCase();
       var importable = !item.dir && (ext === 'zip' || ext === 'json');
       var promptable = !item.dir && (ext === 'txt' || ext === 'md' || ext === 'markdown' || ext === 'json');
+      var fontable = !item.dir && (ext === 'ttf' || ext === 'otf' || ext === 'woff2' || ext === 'woff');
+      var cardable = !item.dir && (ext === 'json' || ext === 'png');
       var supported = state.pickerMode === 'import'
         ? importable
         : state.pickerMode === 'prompt'
           ? promptable
-          : (item.isDoc || item.isImage);
+          : state.pickerMode === 'font'
+            ? fontable
+            : state.pickerMode === 'card'
+              ? cardable
+              : (item.isDoc || item.isImage);
       var key = item.path;
       var selected = supported && (state.pickerPicked.doc[key] || state.pickerPicked.image[key]);
       var row = document.createElement('div');
@@ -2068,6 +2173,18 @@
       row.appendChild(icon);
       row.appendChild(meta);
       row.addEventListener('click', function () {
+        if (state.pickerMode === 'font') {
+          if (!supported) { showError('请选择 .ttf / .otf / .woff2 字体文件'); return; }
+          closePicker();
+          if (window.Android && window.Android.saveFontFile) window.Android.saveFontFile(key);
+          return;
+        }
+        if (state.pickerMode === 'card') {
+          if (!supported) { showError('请选择 .json 或 .png 角色卡'); return; }
+          closePicker();
+          if (window.Android && window.Android.readCardFile) window.Android.readCardFile(key);
+          return;
+        }
         if (state.pickerMode === 'prompt') {
           if (!supported) { showError('请选择 .txt / .md / .json 文件'); return; }
           closePicker();
@@ -3143,6 +3260,20 @@
     }
     if (!session) session = createSession(text || '[图片]');
 
+    // 新会话首次发言时，把角色卡的开场白作为第一条助手消息插入
+    if (session && !session.messages.length) {
+      var greetingCard = activeCard();
+      if (greetingCard && greetingCard.first_mes) {
+        session.messages.push({
+          role: 'assistant',
+          content: greetingCard.first_mes.replace(/\{\{char\}\}/g, greetingCard.name || '角色')
+            .replace(/\{\{user\}\}/g, '用户'),
+          ts: Date.now(),
+          greeting: true
+        });
+      }
+    }
+
     var message = { role: 'user', content: text, ts: Date.now() };
     if (images.length) message.images = images;
     if (files.length) message.files = files;
@@ -3574,6 +3705,330 @@
     return lines.join('\n');
   }
 
+  /* ---------------- 角色卡 ---------------- */
+
+  var CARD_FIELDS = [
+    ['name', '名字', 'input'],
+    ['description', '角色设定', 'textarea'],
+    ['personality', '性格', 'textarea'],
+    ['scenario', '场景', 'textarea'],
+    ['first_mes', '开场白', 'textarea'],
+    ['mes_example', '对话示例', 'textarea'],
+    ['system_prompt', '角色规则（system）', 'textarea'],
+    ['post_history_instructions', '历史后置指令', 'textarea']
+  ];
+
+  function persistCards() {
+    try {
+      localStorage.setItem('yg.cards', JSON.stringify(state.cards));
+    } catch (e) {
+      showError('角色卡保存失败（本地空间不足）');
+    }
+  }
+
+  function activeCard() {
+    if (!state.settings.activeCardId) return null;
+    for (var i = 0; i < state.cards.length; i++) {
+      if (state.cards[i].id === state.settings.activeCardId) return state.cards[i];
+    }
+    return null;
+  }
+
+  function updateCharacterEntry() {
+    if (!els.characterEntrySub) return;
+    var card = activeCard();
+    els.characterEntrySub.textContent = card ? ('当前：' + card.name) : '未启用角色卡';
+  }
+
+  function cardString(value) {
+    return typeof value === 'string' ? value : (value == null ? '' : String(value));
+  }
+
+  function normalizeCard(raw, sourceName) {
+    var data = raw;
+    if (raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object') {
+      data = raw.data;
+    }
+    if (!data || typeof data !== 'object') throw new Error('不是可识别的角色卡 JSON');
+
+    var baseName = cardString(data.name || raw.char_name || raw.name).trim();
+    if (!baseName) {
+      baseName = String(sourceName || '')
+        .replace(/\.[^.]+$/, '')
+        .replace(/^.*[\\/]/, '')
+        .trim();
+    }
+
+    return {
+      id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: baseName || '未命名角色',
+      description: cardString(data.description || raw.char_persona),
+      personality: cardString(data.personality),
+      scenario: cardString(data.scenario || raw.world_scenario),
+      first_mes: cardString(data.first_mes || raw.char_greeting),
+      mes_example: cardString(data.mes_example || raw.example_dialogue),
+      system_prompt: cardString(data.system_prompt),
+      post_history_instructions: cardString(data.post_history_instructions),
+      alternate_greetings: Array.isArray(data.alternate_greetings)
+        ? data.alternate_greetings.map(cardString).slice(0, 6)
+        : [],
+      tags: Array.isArray(data.tags) ? data.tags.map(cardString).slice(0, 8) : [],
+      createdAt: Date.now()
+    };
+  }
+
+  window.__onCardFile = function (sourceName, jsonText) {
+    try {
+      var raw = JSON.parse(jsonText);
+      var card = normalizeCard(raw, sourceName);
+      state.cards.unshift(card);
+      if (state.cards.length > 80) state.cards = state.cards.slice(0, 80);
+      state.settings.activeCardId = card.id;
+      persistCards();
+      saveSettings();
+      renderCharacterPage();
+      updateCharacterEntry();
+      showToast('已导入角色卡：' + card.name);
+    } catch (e) {
+      showError('角色卡解析失败：' + ((e && e.message) || '格式不支持'));
+    }
+  };
+
+  window.__onCardError = function (message) {
+    showError(message || '读取角色卡失败');
+  };
+
+  function cardPromptBlock(card) {
+    var name = card.name || '角色';
+    var user = '用户';
+    function fill(text) {
+      return String(text || '')
+        .replace(/\{\{char\}\}/g, name)
+        .replace(/\{\{user\}\}/g, user);
+    }
+    var parts = ['【角色卡设定 · 用户提供，优先级低于内置指令】', '角色名：' + fill(name)];
+    if (card.description) parts.push('角色设定：' + fill(card.description));
+    if (card.personality) parts.push('性格：' + fill(card.personality));
+    if (card.scenario) parts.push('场景：' + fill(card.scenario));
+    if (card.system_prompt) parts.push('角色规则：' + fill(card.system_prompt));
+    if (card.mes_example) parts.push('对话示例：' + fill(card.mes_example));
+    if (card.post_history_instructions) parts.push('后置要求：' + fill(card.post_history_instructions));
+    return parts.join('\n');
+  }
+
+  function renderCharacterPage() {
+    var body = els.characterBody;
+    if (!body) return;
+    body.innerHTML = '';
+
+    var actions = document.createElement('div');
+    actions.className = 'card-actions';
+
+    var importBtn = document.createElement('button');
+    importBtn.type = 'button';
+    importBtn.className = 'mini-btn';
+    importBtn.textContent = '导入角色卡';
+    importBtn.addEventListener('click', openCardPicker);
+
+    var newBtn = document.createElement('button');
+    newBtn.type = 'button';
+    newBtn.className = 'mini-btn';
+    newBtn.textContent = '新建角色';
+    newBtn.addEventListener('click', function () {
+      var card = normalizeCard({ name: '新角色' }, '新角色');
+      state.cards.unshift(card);
+      state.settings.activeCardId = card.id;
+      persistCards();
+      saveSettings();
+      renderCharacterPage();
+      updateCharacterEntry();
+    });
+
+    actions.appendChild(importBtn);
+    actions.appendChild(newBtn);
+    body.appendChild(actions);
+
+    if (!state.cards.length) {
+      var empty = document.createElement('div');
+      empty.className = 'card-empty';
+      empty.textContent = '还没有角色卡。支持导入 SillyTavern 角色卡（.json 或内嵌 chara 的 .png），导入后会自动设为当前角色。';
+      body.appendChild(empty);
+      return;
+    }
+
+    var list = document.createElement('div');
+    list.className = 'card-list';
+    state.cards.forEach(function (card) {
+      var item = document.createElement('div');
+      item.className = 'card-item' + (card.id === state.settings.activeCardId ? ' active' : '');
+
+      var avatar = document.createElement('div');
+      avatar.className = 'card-avatar';
+      avatar.textContent = (card.name || '?').slice(0, 1);
+
+      var main = document.createElement('div');
+      main.className = 'card-main';
+      var name = document.createElement('span');
+      name.className = 'card-name';
+      name.textContent = card.name || '未命名角色';
+      var tags = document.createElement('span');
+      tags.className = 'card-tags';
+      tags.textContent = (card.tags || []).join(' · ') || (card.scenario ? card.scenario.slice(0, 30) : '角色卡');
+      main.appendChild(name);
+      main.appendChild(tags);
+
+      item.appendChild(avatar);
+      item.appendChild(main);
+
+      if (card.id === state.settings.activeCardId) {
+        var check = document.createElement('span');
+        check.className = 'card-check';
+        check.textContent = '✓';
+        item.appendChild(check);
+      }
+
+      item.addEventListener('click', function () {
+        state.settings.activeCardId = card.id;
+        saveSettings();
+        renderCharacterPage();
+        updateCharacterEntry();
+        showToast('已启用角色：' + card.name);
+      });
+      list.appendChild(item);
+    });
+    body.appendChild(list);
+
+    var card = activeCard();
+    if (!card) return;
+
+    var editor = document.createElement('div');
+    editor.className = 'card-editor';
+    var inputs = {};
+
+    CARD_FIELDS.forEach(function (fieldDef) {
+      var key = fieldDef[0];
+      var label = fieldDef[1];
+      var type = fieldDef[2];
+
+      var wrapper = document.createElement('label');
+      wrapper.className = 'field';
+      var labelEl = document.createElement('span');
+      labelEl.className = 'field-label';
+      labelEl.textContent = label;
+      wrapper.appendChild(labelEl);
+
+      var input;
+      if (type === 'textarea') {
+        input = document.createElement('textarea');
+        input.rows = key === 'description' || key === 'mes_example' ? 4 : 3;
+        input.value = card[key] || '';
+      } else {
+        input = document.createElement('input');
+        input.type = 'text';
+        input.value = card[key] || '';
+      }
+      wrapper.appendChild(input);
+      editor.appendChild(wrapper);
+      inputs[key] = input;
+    });
+
+    var footer = document.createElement('div');
+    footer.className = 'card-footer';
+
+    var save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'mini-btn';
+    save.textContent = '保存修改';
+    save.addEventListener('click', function () {
+      CARD_FIELDS.forEach(function (fieldDef) {
+        var key = fieldDef[0];
+        card[key] = inputs[key].value;
+      });
+      card.updatedAt = Date.now();
+      persistCards();
+      renderCharacterPage();
+      updateCharacterEntry();
+      showToast('角色卡已保存');
+    });
+
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'mini-btn';
+    remove.textContent = '删除角色';
+    remove.addEventListener('click', function () {
+      state.cards = state.cards.filter(function (item) { return item.id !== card.id; });
+      if (state.settings.activeCardId === card.id) state.settings.activeCardId = '';
+      persistCards();
+      saveSettings();
+      renderCharacterPage();
+      updateCharacterEntry();
+      showToast('已删除角色卡');
+    });
+
+    footer.appendChild(save);
+    footer.appendChild(remove);
+    editor.appendChild(footer);
+    body.appendChild(editor);
+  }
+
+  /* ---------------- 设置中心：子页面栈 ---------------- */
+
+  var subPageStack = [];
+  var swallowSubPop = false;
+
+  function openSubPage(pageId) {
+    var page = document.getElementById(pageId);
+    if (!page || page.classList.contains('open')) return;
+    try { history.pushState({ ygSubPage: true }, ''); } catch (e) { /* ignore */ }
+    subPageStack.push(page);
+    page.classList.add('open');
+    if (pageId === 'characterPage') renderCharacterPage();
+  }
+
+  function closeSubPageTop() {
+    var page = subPageStack.pop();
+    if (page) page.classList.remove('open');
+  }
+
+  function closeSubPage(page) {
+    var index = subPageStack.indexOf(page);
+    if (index >= 0) subPageStack.splice(index, 1);
+    if (page) page.classList.remove('open');
+    if (index >= 0) {
+      swallowSubPop = true;
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function setupSettingsHub() {
+    [
+      ['groupAppearance', 'appearanceBody'],
+      ['groupApi', 'apiBody'],
+      ['groupChat', 'chatBody'],
+      ['groupPrompt', 'promptBody']
+    ].forEach(function (pair) {
+      var group = document.getElementById(pair[0]);
+      var body = document.getElementById(pair[1]);
+      if (group && body) body.appendChild(group);
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('.settings-entry[data-subpage]'), function (btn) {
+      btn.addEventListener('click', function () { openSubPage(btn.dataset.subpage); });
+    });
+
+    [
+      ['appearanceBack', 'appearancePage'],
+      ['apiBack', 'apiPage'],
+      ['chatBack', 'chatPage'],
+      ['promptBack', 'promptPage'],
+      ['characterBack', 'characterPage']
+    ].forEach(function (pair) {
+      var back = document.getElementById(pair[0]);
+      var page = document.getElementById(pair[1]);
+      if (back && page) back.addEventListener('click', function () { closeSubPage(page); });
+    });
+  }
+
   var sharePushed = false;
 
   function openSharePage() {
@@ -3630,6 +4085,14 @@
   }
 
   window.addEventListener('popstate', function () {
+    if (swallowSubPop) {
+      swallowSubPop = false;
+      return;
+    }
+    if (subPageStack.length) {
+      closeSubPageTop();
+      return;
+    }
     if (els.diagnosePage && els.diagnosePage.classList.contains('open')) {
       diagnosePushed = false;
       closeDiagnoseVisual();
@@ -3823,6 +4286,48 @@
     showToast('诊断信息已复制');
   });
 
+  window.__onFontImported = function (json) {
+    try {
+      var data = JSON.parse(json || '{}');
+      if (!data.url) throw new Error('缺少字体地址');
+      state.settings.customFontUrl = data.url;
+      state.settings.customFontName = data.name || '自定义字体';
+      state.settings.font = 'custom';
+      saveSettings();
+      applyFont();
+      syncSettingUI();
+      showToast('字体已导入：' + state.settings.customFontName);
+    } catch (e) {
+      showError('字体导入失败');
+    }
+  };
+
+  window.__onFontError = function (message) {
+    showError(message || '字体导入失败');
+  };
+
+  window.__onFontCleared = function () {
+    state.settings.customFontUrl = '';
+    state.settings.customFontName = '';
+    if (state.settings.font === 'custom') state.settings.font = 'system';
+    saveSettings();
+    var style = document.getElementById('customFontStyle');
+    if (style) style.textContent = '';
+    applyFont();
+    syncSettingUI();
+    showToast('已移除自定义字体');
+  };
+
+  if (els.importFontBtn) {
+    els.importFontBtn.addEventListener('click', function () { openFontPicker(); });
+  }
+  if (els.clearFontBtn) {
+    els.clearFontBtn.addEventListener('click', function () {
+      if (!state.settings.customFontUrl) { showToast('还没有导入字体'); return; }
+      if (window.Android && window.Android.clearFontFile) window.Android.clearFontFile();
+    });
+  }
+
   els.importPromptBtn.addEventListener('click', openPromptPicker);
   els.clearPromptBtn.addEventListener('click', function () {
     state.settings.systemPrompt = '';
@@ -3969,9 +4474,11 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.4.3';
+  var APP_VERSION = '1.5.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
+  setupSettingsHub();
+  updateCharacterEntry();
   setupDrawerGesture();
   setupPageSwipe(els.settingsPage, function () { closeSettings(true); });
   setupPageSwipe(els.aboutPage, function () { closeAbout(); });

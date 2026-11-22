@@ -51,11 +51,11 @@
 }
 
 html[data-font="kai"] {
-  --font: "Kaiti SC", "KaiTi", "STKaiti", "Kaiti TC", "楷体", "Noto Serif CJK SC", serif;
+  --font: "YaoguangKai", "Kaiti SC", "KaiTi", "STKaiti", "Kaiti TC", "楷体", "Noto Serif CJK SC", serif;
 }
 
 html[data-font="xingkai"] {
-  --font: "Xingkai SC", "STXingkai", "华文行楷", "Ma Shan Zheng", "LXGW WenKai", cursive, serif;
+  --font: "YaoguangXingkai", "Xingkai SC", "STXingkai", "华文行楷", "Ma Shan Zheng", "LXGW WenKai", cursive, serif;
 }
 
 html[data-font="kai"] body,
@@ -2526,4 +2526,134 @@ html[data-theme="light"] .drawer {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* ---------- 设置中心 / 子页面 ---------- */
+
+.settings-entry {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .2s var(--ease);
+}
+
+.settings-entry:active { background: var(--hover); }
+
+.settings-entry-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-entry-title { font-size: 14px; color: var(--text); }
+
+.settings-entry-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-entry .chevron { color: var(--text-3); flex: 0 0 auto; }
+
+.page-sub { z-index: 80; }
+
+/* ---------- 角色卡 ---------- */
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.card-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.card-item.active {
+  border-color: var(--ghost-border);
+  background: var(--ghost-fill);
+}
+
+.card-avatar {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: var(--inline-code);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: var(--brand-text);
+  overflow: hidden;
+}
+
+.card-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.card-main { flex: 1; min-width: 0; }
+
+.card-name {
+  display: block;
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-tags {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-check { color: var(--brand-text); font-size: 12px; flex: 0 0 auto; }
+
+.card-editor .field { margin-top: 14px; }
+.card-editor textarea { min-height: 64px; }
+
+.card-footer {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+
+.card-footer .mini-btn { height: 34px; padding: 0 16px; font-size: 12px; }
+
+.card-empty {
+  padding: 30px 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-3);
 }

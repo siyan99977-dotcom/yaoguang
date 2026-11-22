@@ -43,3 +43,17 @@ THE SOFTWARE.
 
 「DeepSeek」是杭州深度求索人工智能基础技术研究有限公司的商标。本项目是第三方客户端，
 与 DeepSeek 官方无隶属关系，也不代表官方立场。
+
+
+## 内置字体
+
+- **LXGW WenKai（霞鹜文楷 / Lite）** — 版权归 LXGW 及原作者，SIL Open Font License 1.1。
+- **Ma Shan Zheng（马善政毛笔楷）** — 版权归作者，SIL Open Font License 1.1。
+
+本项目仅打包其 woff2 子集用于界面「正楷 / 行楷」显示，许可证原文见
+`app/src/main/assets/web/fonts/OFL-LXGWWenKai.txt` 与 `OFL-MaShanZheng.txt`。
+
+## 角色卡格式
+
+角色卡解析兼容 Character Card V2 / V3 规范（chara_card_v2 / chara_card_v3）与 Tavern V1 字段，
+规范由社区维护，本项目只实现导入与展示，不内置任何角色卡内容。
