@@ -34,6 +34,7 @@
   var COMPACT_PERCENT = 0.9;
   var COMPACT_MESSAGE_COUNT = 90;
   var COMPACT_KEEP_MESSAGES = 10;
+  var COMPACT_BATCH_SIZE = 400;
 
   var EFFORT_LABELS = { low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' };
 
@@ -642,6 +643,7 @@
     (session.messages || []).forEach(function (m) {
       chars += (m.content || '').length + (m.reasoning || '').length;
     });
+    if (session.summary) chars += session.summary.length;
     return Math.round(chars / 1.5);
   }
 
@@ -698,72 +700,87 @@
 
     updateCompactUI(true);
     try {
-      var recent = session.messages.slice(-600).map(function (m) {
-        var text = m.content || (m.images && m.images.length ? '[图片]' : '');
-        return { role: m.role, content: text };
-      });
+      // 分批判处理：每 400 条消息调用一次，把已有摘要合并进去，越滚越详细
+      var batches = [];
+      for (var offset = 0; offset < session.messages.length; offset += COMPACT_BATCH_SIZE) {
+        batches.push(session.messages.slice(offset, offset + COMPACT_BATCH_SIZE));
+      }
 
       var instruction =
-        '你是对话记录压缩器。请把下面的对话整理成一份「详细、可直接续聊」的中文摘要。\n' +
+        '你是对话记录压缩器。请把下面的对话整理成一份「极其详细、可直接续聊」的中文摘要。\n' +
+        '用户明确要求：宁可多消耗 token，也必须保留全部关键细节，绝对不许概括成空泛结论。\n' +
         '要求：\n' +
-        '1) 按以下小节输出：① 用户目标与背景 ② 已确认的事实与结论（保留具体数字、名称、路径、命令、API/字段名）' +
-        ' ③ 已完成的操作与关键代码/配置要点 ④ 未完成事项与下一步计划 ⑤ 用户的偏好、约束与语气 ⑥ 当前进行到哪一步；\n' +
-        '2) 宁可多写不可空泛：必须保留关键原文表述、专有名词、报错信息、重要参数值；\n' +
-        '3) 长度 1200–2500 字，不要压缩成一句话概括；\n' +
-        '4) 直接输出摘要正文，不要寒暄、不要解释你在做什么。';
-
-      if (session.summary) {
-        recent.unshift({
-          role: 'user',
-          content: '【已有摘要，请把新对话合并进这份摘要并一起更新】\n' + session.summary
-        });
-      }
+        '1) 按小节输出：① 用户目标与背景 ② 已确认的事实与结论 ③ 已完成的改动 / 操作 / 代码与配置要点 ' +
+        '④ 未完成事项与下一步计划 ⑤ 用户的偏好、约束与语气 ⑥ 当前进行到哪一步；\n' +
+        '2) 不设字数上限，目标 5000–20000 字，越长越好；每一节都要写满具体内容；\n' +
+        '3) 逐条保留：具体数字、文件名、路径、命令、API/字段名、报错信息、代码片段、配置值、结论与依据；\n' +
+        '4) 如果提供了「已有摘要」，必须完整合并进新摘要，不得丢失其中任何细节；\n' +
+        '5) 直接输出摘要正文，不要寒暄、不要解释你在做什么。';
 
       var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
-      var response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + state.settings.apiKey.trim()
-        },
-        body: JSON.stringify({
-          model: state.settings.model.trim() || 'deepseek-flash',
-          stream: false,
-          thinking: { type: 'disabled' },
-          max_tokens: 3000,
-          messages: [{ role: 'system', content: instruction }].concat(recent)
-        })
-      });
+      var carried = (session.summary || '').trim();
 
-      if (!response.ok) {
-        var raw = '';
-        try { raw = await response.text(); } catch (e) { /* ignore */ }
-        throw new Error(describeHttpError(response.status, raw));
+      for (var index = 0; index < batches.length; index++) {
+        updateCompactText('正在压缩上下文 ' + (index + 1) + '/' + batches.length + '…');
+
+        var transcript = batches[index]
+          .map(function (m) {
+            var text = m.content || (m.images && m.images.length ? '[图片]' : '');
+            return { role: m.role, content: text };
+          })
+          .filter(function (m) { return (m.content || '').trim().length > 0; });
+
+        if (!transcript.length) continue;
+
+        var systemContent = instruction;
+        if (carried) {
+          systemContent += '\n\n【已有摘要（必须完整合并，不得删减任何细节）】\n' + carried;
+        }
+
+        var response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + state.settings.apiKey.trim()
+          },
+          body: JSON.stringify({
+            model: state.settings.model.trim() || 'deepseek-flash',
+            stream: false,
+            thinking: { type: 'disabled' },
+            max_tokens: 16000,
+            messages: [{ role: 'system', content: systemContent }].concat(transcript)
+          })
+        });
+
+        if (!response.ok) {
+          var raw = '';
+          try { raw = await response.text(); } catch (e) { /* ignore */ }
+          throw new Error(describeHttpError(response.status, raw));
+        }
+
+        var json = await response.json();
+        var content = json && json.choices && json.choices[0] &&
+          json.choices[0].message && json.choices[0].message.content;
+        if (!content || !content.trim()) throw new Error('摘要为空');
+        carried = content.trim();
       }
 
-      var json = await response.json();
-      var summary = json && json.choices && json.choices[0] &&
-        json.choices[0].message && json.choices[0].message.content;
-      if (!summary || !summary.trim()) throw new Error('摘要为空');
+      if (!carried) throw new Error('摘要为空');
 
-      var carried = session.summary ? session.summary + '\n\n' + summary : summary;
-
-      // 原地压缩：还是同一个会话，不新建对话
+      // 原地压缩：同一个会话，保留最近 10 条原始消息
       var keep = COMPACT_KEEP_MESSAGES;
       var removedCount = Math.max(0, session.messages.length - keep);
       var kept = removedCount > 0 ? session.messages.slice(-keep) : session.messages.slice();
 
-      // 尽量从用户提问开始保留，避免开头挂一条孤立的助手消息
       while (kept.length > 1 && kept[0].role === 'assistant') {
         kept.shift();
         removedCount++;
       }
 
-      // 清掉旧用量，让上下文条按新内容重新估算
       kept.forEach(function (m) { if (m.usage) delete m.usage; });
 
       session.messages = kept;
-      session.summary = carried.trim();
+      session.summary = carried;
       session.compactedAt = Date.now();
       session.archivedCount = (session.archivedCount || 0) + removedCount;
       session.updatedAt = Date.now();
@@ -771,10 +788,9 @@
       persistSessions();
       renderSessionList();
       renderCurrent();
-      showToast('上下文已压缩，保留最近 ' + session.messages.length + ' 条，继续在本对话');
+      showToast('上下文已压缩：摘要 ' + carried.length + ' 字，保留最近 ' + session.messages.length + ' 条');
       return session;
     } catch (e) {
-      // 降级：压缩失败就保留最近若干条消息，至少别把上下文撑爆
       if (session.messages.length > COMPACT_KEEP_MESSAGES) {
         session.messages = session.messages.slice(-COMPACT_KEEP_MESSAGES);
         persistSessions();
@@ -787,6 +803,12 @@
     } finally {
       updateCompactUI(false);
     }
+  }
+
+  function updateCompactText(text) {
+    if (!state.compacting) return;
+    els.contextLine.hidden = false;
+    els.contextText.textContent = text;
   }
 
   /* ---------------- 上下文用量 ---------------- */
@@ -3897,7 +3919,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.4.1';
+  var APP_VERSION = '1.4.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
