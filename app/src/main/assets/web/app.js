@@ -64,6 +64,7 @@
     lockBuffer: '',
     pinMode: 'setup',
     backgroundedAt: 0,
+    permissionStatus: {},
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -174,6 +175,17 @@
     groupSheetClose: $('groupSheetClose'),
     groupNameInput: $('groupNameInput'),
     groupCreateBtn: $('groupCreateBtn'),
+    onboard: $('onboard'),
+    onboardStep0: $('onboardStep0'),
+    onboardStep1: $('onboardStep1'),
+    onboardStep2: $('onboardStep2'),
+    onboardStart: $('onboardStart'),
+    agreeCheck: $('agreeCheck'),
+    onboardAgree: $('onboardAgree'),
+    onboardDecline: $('onboardDecline'),
+    onboardFinish: $('onboardFinish'),
+    onboardSkip: $('onboardSkip'),
+    permList: $('permList'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -2246,6 +2258,10 @@
   };
 
   window.__onAppResume = function () {
+    if (els.onboard && !els.onboard.hidden) {
+      renderPermList();
+      return;
+    }
     if (!els.picker.classList.contains('open')) return;
     loadDir(state.dirPath || state.workspacePath || '');
     if (state.pickerTab === 'image') loadImagePage(true);
@@ -5265,6 +5281,106 @@
     body.appendChild(warn);
   }
 
+  /* ---------------- 首次启动引导 ---------------- */
+
+  var PERMISSION_ROWS = [
+    { key: 'network', name: '网络', required: true, desc: '调用 DeepSeek API，安装后自动具备' },
+    { key: 'photos', name: '相册图片', desc: '从相册选择图片发送，不授权也可以用系统相册/文件选择' },
+    { key: 'files', name: '所有文件访问', desc: '浏览整个存储、导入聊天记录和备份；不授权只能访问工作区' },
+    { key: 'camera', name: '相机', desc: '拍照发送、AI 请求拍照时使用' },
+    { key: 'microphone', name: '麦克风', desc: '语音输入，把说的话转成文字' },
+    { key: 'location', name: '定位', desc: '获取当前位置，供 AI 或自己使用' }
+  ];
+
+  function showOnboardStep(step) {
+    [els.onboardStep0, els.onboardStep1, els.onboardStep2].forEach(function (el, index) {
+      if (el) el.hidden = index !== step;
+    });
+    if (step === 2) renderPermList();
+  }
+
+  function openOnboarding() {
+    if (!els.onboard) return;
+    els.onboard.hidden = false;
+    showOnboardStep(0);
+  }
+
+  function refreshPermissionStatus() {
+    if (!(window.Android && window.Android.permissionStatus)) {
+      state.permissionStatus = { network: true };
+      return;
+    }
+    try {
+      state.permissionStatus = JSON.parse(window.Android.permissionStatus() || '{}');
+    } catch (e) {
+      state.permissionStatus = { network: true };
+    }
+  }
+
+  function renderPermList() {
+    if (!els.permList) return;
+    refreshPermissionStatus();
+    els.permList.innerHTML = '';
+
+    PERMISSION_ROWS.forEach(function (row) {
+      var granted = !!state.permissionStatus[row.key];
+
+      var el = document.createElement('div');
+      el.className = 'perm-row';
+
+      var main = document.createElement('div');
+      main.className = 'perm-main';
+      var name = document.createElement('div');
+      name.className = 'perm-name';
+      name.textContent = row.name;
+      if (row.required) {
+        var em = document.createElement('em');
+        em.textContent = '必需';
+        name.appendChild(em);
+      }
+      var desc = document.createElement('div');
+      desc.className = 'perm-desc';
+      desc.textContent = row.desc;
+      main.appendChild(name);
+      main.appendChild(desc);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'perm-btn' + (granted ? ' granted' : '');
+      if (row.required) {
+        btn.textContent = '已具备';
+        btn.disabled = true;
+      } else if (granted) {
+        btn.textContent = '已授权';
+      } else {
+        btn.textContent = row.key === 'files' ? '去设置' : '授权';
+        btn.addEventListener('click', function () {
+          if (!(window.Android && window.Android.requestPermission)) return;
+          try { window.Android.requestPermission(row.key); } catch (e) { /* ignore */ }
+          showToast('请在弹出的系统提示中授权');
+        });
+      }
+
+      el.appendChild(main);
+      el.appendChild(btn);
+      els.permList.appendChild(el);
+    });
+  }
+
+  window.__onPermissionStatus = function (jsonText) {
+    try { state.permissionStatus = JSON.parse(jsonText || '{}'); } catch (e) { /* ignore */ }
+    if (els.onboard && !els.onboard.hidden) {
+      renderPermList();
+      showToast('权限状态已更新');
+    }
+  };
+
+  function finishOnboarding() {
+    try { if (window.Android && window.Android.setOnboarded) window.Android.setOnboarded(); } catch (e) { /* ignore */ }
+    if (els.onboard) els.onboard.hidden = true;
+    showToast('设置完成，开始使用吧');
+  }
+
   /* ---------------- 隐私 / 应用锁 / 备份 / 伪装 ---------------- */
 
   function lockDotsHtml() {
@@ -5844,6 +5960,22 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  /* 首次启动引导 */
+  if (els.onboardStart) els.onboardStart.addEventListener('click', function () { showOnboardStep(1); });
+  if (els.agreeCheck) {
+    els.agreeCheck.addEventListener('change', function () {
+      if (els.onboardAgree) els.onboardAgree.disabled = !els.agreeCheck.checked;
+    });
+  }
+  if (els.onboardAgree) els.onboardAgree.addEventListener('click', function () { showOnboardStep(2); });
+  if (els.onboardDecline) {
+    els.onboardDecline.addEventListener('click', function () {
+      if (window.Android && window.Android.finishApp) window.Android.finishApp();
+    });
+  }
+  if (els.onboardFinish) els.onboardFinish.addEventListener('click', finishOnboarding);
+  if (els.onboardSkip) els.onboardSkip.addEventListener('click', finishOnboarding);
+
   /* 应用锁 */
   if (els.lockPad) {
     els.lockPad.addEventListener('click', function (event) {
@@ -6169,14 +6301,17 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.0.0';
+  var APP_VERSION = '2.1.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
   updateCharacterEntry();
   refreshShellStatus();
   renderPrivacyPage();
-  if (hasAppLock()) showLockOverlay();
+  var onboarded = true;
+  try { onboarded = !!(window.Android && window.Android.isOnboarded && window.Android.isOnboarded()); } catch (e) { onboarded = true; }
+  if (!onboarded) openOnboarding();
+  if (onboarded && hasAppLock()) showLockOverlay();
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {

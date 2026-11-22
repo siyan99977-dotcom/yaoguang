@@ -646,7 +646,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v2.0.0</div>
+      <div class="about-version" id="aboutVersion">v2.1.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 
@@ -677,6 +677,50 @@
 </section>
 
 
+
+<!-- 首次启动引导 -->
+<div class="onboard" id="onboard" hidden>
+  <div class="onboard-inner">
+    <div class="onboard-step" id="onboardStep0">
+      <div class="onboard-logo">瑶光</div>
+      <h1 class="onboard-title">欢迎使用神羽·瑶光</h1>
+      <p class="onboard-sub">一个免登录的第三方 DeepSeek 客户端</p>
+      <ul class="onboard-list">
+        <li>自带 API Key，直连官方接口，没有账号和服务器</li>
+        <li>对话、角色卡、提示词全部只保存在本机</li>
+        <li>支持深度思考、联网搜索、相机、定位、语音</li>
+      </ul>
+      <button class="onboard-primary" id="onboardStart">开始</button>
+    </div>
+
+    <div class="onboard-step" id="onboardStep1" hidden>
+      <h2 class="onboard-heading">用户协议与免责声明</h2>
+      <div class="terms-scroll" id="termsScroll">
+        <p><b>1. 性质</b>：本应用为开源第三方客户端，与杭州深度求索人工智能基础技术研究有限公司无隶属、合作或背书关系；「DeepSeek」商标归其所有者所有。</p>
+        <p><b>2. 自备密钥</b>：你需要自行申请并填写 API Key，模型调用产生的费用与账号风险由你自行承担。</p>
+        <p><b>3. 数据</b>：对话、API Key、角色卡、设置等数据仅保存在本机（或你主动导出的备份文件）中，开发者不收集、不上传。</p>
+        <p><b>4. 内容责任</b>：AI 生成的内容可能不准确、不完整或带偏见，请自行核实；不得用于违法违规、侵犯他人权益或危害公共安全的用途。</p>
+        <p><b>5. 高风险功能</b>：设备命令可以 Root/Shizuku 身份执行命令，可能修改或删除系统数据；相机、定位、语音会访问相应硬件。是否授权与执行由你决定，后果自负。</p>
+        <p><b>6. 免责</b>：本软件按「现状」提供，不提供任何明示或默示担保；因使用或无法使用本软件造成的任何损失，开发者不承担责任。</p>
+        <p><b>7. 开源</b>：本项目以 MIT 协议开源，你可以自由使用、修改与分发，但需保留版权与许可声明。</p>
+      </div>
+      <label class="agree-row">
+        <input type="checkbox" id="agreeCheck">
+        <span>我已阅读并同意上述协议与免责声明</span>
+      </label>
+      <button class="onboard-primary" id="onboardAgree" disabled>同意并继续</button>
+      <button class="onboard-link" id="onboardDecline">不同意，退出应用</button>
+    </div>
+
+    <div class="onboard-step" id="onboardStep2" hidden>
+      <h2 class="onboard-heading">权限配置</h2>
+      <p class="onboard-sub">仅「网络」为必需；其它权限不授权也能使用基础对话，随时可以在系统设置里修改。</p>
+      <div class="perm-list" id="permList"></div>
+      <button class="onboard-primary" id="onboardFinish">开始使用</button>
+      <button class="onboard-link" id="onboardSkip">稍后再说</button>
+    </div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

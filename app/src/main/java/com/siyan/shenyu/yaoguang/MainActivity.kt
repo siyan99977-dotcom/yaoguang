@@ -149,6 +149,14 @@ class MainActivity : ComponentActivity() {
     private var pendingCameraFile: File? = null
     private var speechRecognizer: SpeechRecognizer? = null
 
+    private val onboardingPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            webView.post {
+                callJs("window.__onPermissionStatus && window.__onPermissionStatus(" +
+                    JSONObject.quote(permissionStatusJson()) + ")")
+            }
+        }
+
     private val audioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startSpeechInternal()
@@ -823,6 +831,73 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun isOnboarded(): Boolean = lockPrefs().getBoolean("onboarded", false)
+
+        @JavascriptInterface
+        fun setOnboarded() {
+            lockPrefs().edit().putBoolean("onboarded", true).apply()
+        }
+
+        @JavascriptInterface
+        fun finishApp() {
+            runOnUiThread { finish() }
+        }
+
+        @JavascriptInterface
+        fun permissionStatus(): String {
+            fun granted(permission: String): Boolean = ContextCompat.checkSelfPermission(
+                this@MainActivity,
+                permission
+            ) == PackageManager.PERMISSION_GRANTED
+
+            val files = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Environment.isExternalStorageManager()
+            } else {
+                granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+
+            val photos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                granted(Manifest.permission.READ_MEDIA_IMAGES)
+            } else {
+                granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+
+            val payload = JSONObject()
+                .put("network", true)
+                .put("camera", granted(Manifest.permission.CAMERA))
+                .put("microphone", granted(Manifest.permission.RECORD_AUDIO))
+                .put("location", granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION))
+                .put("photos", photos)
+                .put("files", files)
+            return payload.toString()
+        }
+
+        @JavascriptInterface
+        fun requestPermission(name: String) {
+            runOnUiThread {
+                when (name) {
+                    "files", "storage" -> requestAllFilesAccess()
+                    "photos" -> {
+                        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Manifest.permission.READ_MEDIA_IMAGES
+                        } else {
+                            Manifest.permission.READ_EXTERNAL_STORAGE
+                        }
+                        onboardingPermissionLauncher.launch(arrayOf(permission))
+                    }
+                    "camera" -> onboardingPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                    "microphone" -> onboardingPermissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                    "location" -> onboardingPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun hasAppLockPin(): Boolean = lockPrefs().contains("lock_pin")
 
         @JavascriptInterface
@@ -1492,6 +1567,33 @@ class MainActivity : ComponentActivity() {
         }
         suPath = null
         return null
+    }
+
+    private fun permissionStatusJson(): String {
+        fun granted(permission: String): Boolean = ContextCompat.checkSelfPermission(
+            this,
+            permission
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val files = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        val photos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            granted(Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+
+        return JSONObject()
+            .put("network", true)
+            .put("camera", granted(Manifest.permission.CAMERA))
+            .put("microphone", granted(Manifest.permission.RECORD_AUDIO))
+            .put("location", granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION))
+            .put("photos", photos)
+            .put("files", files)
+            .toString()
     }
 
     private fun shellStatusJson(): String {
