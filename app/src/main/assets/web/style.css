@@ -50,6 +50,19 @@
   --radius-s: 10px;
 }
 
+html[data-font="kai"] {
+  --font: "Kaiti SC", "KaiTi", "STKaiti", "Kaiti TC", "楷体", "Noto Serif CJK SC", serif;
+}
+
+html[data-font="xingkai"] {
+  --font: "Xingkai SC", "STXingkai", "华文行楷", "Ma Shan Zheng", "LXGW WenKai", cursive, serif;
+}
+
+html[data-font="kai"] body,
+html[data-font="xingkai"] body {
+  font-family: var(--font);
+}
+
 html[data-theme="dark"] {
   --bg: #151517;
   --layer2: #2c2c2e;

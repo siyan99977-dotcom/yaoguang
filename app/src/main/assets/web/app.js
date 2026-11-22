@@ -17,6 +17,7 @@
     thinking: true,
     effort: 'high',
     theme: 'system',
+    font: 'system',
     autoCompact: true,
     search: false
   };
@@ -146,6 +147,7 @@
     compactSwitch: $('compactSwitch'),
     effortField: $('effortField'),
     themeChips: $('themeChips'),
+    fontChips: $('fontChips'),
     effortChips: $('effortChips'),
     modelSheet: $('modelSheet'),
     modelBackdrop: $('modelBackdrop'),
@@ -524,6 +526,44 @@
     if (state.settings.theme === 'system') applyTheme();
   });
 
+  var KAI_FONTS = ['Kaiti SC', 'KaiTi', 'STKaiti', 'Kaiti TC', '楷体', 'Noto Serif CJK SC'];
+  var XINGKAI_FONTS = ['Xingkai SC', 'STXingkai', '华文行楷', 'Ma Shan Zheng', 'LXGW WenKai'];
+  var fontFallbackWarned = false;
+
+  function hasFontFamily(name) {
+    try {
+      var canvas = document.createElement('canvas');
+      var ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return true;
+      var sample = '汉字楷体测试ABC123';
+      ctx.font = '24px monospace';
+      var base = ctx.measureText(sample).width;
+      ctx.font = '24px "' + name + '", monospace';
+      return ctx.measureText(sample).width !== base;
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function fontAvailable(mode) {
+    var list = mode === 'kai' ? KAI_FONTS : XINGKAI_FONTS;
+    for (var i = 0; i < list.length; i++) {
+      if (hasFontFamily(list[i])) return true;
+    }
+    return false;
+  }
+
+  function applyFont() {
+    var mode = state.settings.font || 'system';
+    document.documentElement.dataset.font = mode;
+    if (mode !== 'system' && !fontFallbackWarned && !fontAvailable(mode)) {
+      fontFallbackWarned = true;
+      setTimeout(function () {
+        showToast('本机没有安装楷体/行楷字体，已回退到系统衬线字体');
+      }, 600);
+    }
+  }
+
   /* ---------------- 界面同步 ---------------- */
 
   function shortModelName(model) {
@@ -549,6 +589,7 @@
     els.effortField.hidden = !state.settings.thinking;
 
     markChips(els.themeChips, 'themeMode', state.settings.theme);
+    markChips(els.fontChips, 'fontMode', state.settings.font);
     renderModelList();
     renderEffortChips();
     syncModelTools();
@@ -3884,6 +3925,15 @@
   els.errorClose.addEventListener('click', hideError);
   els.retryBtn.addEventListener('click', retry);
 
+  Array.prototype.forEach.call(els.fontChips.querySelectorAll('.chip'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.settings.font = btn.dataset.fontMode;
+      saveSettings();
+      applyFont();
+      syncSettingUI();
+    });
+  });
+
   Array.prototype.forEach.call(els.themeChips.querySelectorAll('.chip'), function (btn) {
     btn.addEventListener('click', function () {
       state.settings.theme = btn.dataset.themeMode;
@@ -3919,7 +3969,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.4.2';
+  var APP_VERSION = '1.4.3';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
@@ -3929,6 +3979,7 @@
   setupPageSwipe(els.diagnosePage, function () { closeDiagnosePage(); });
 
   applyTheme();
+  applyFont();
   autosize();
   updateSendButton();
   hideError();
