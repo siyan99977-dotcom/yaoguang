@@ -25,6 +25,7 @@
   var STORE_SESSIONS = 'yg.sessions';
   var STORE_CURRENT = 'yg.current';
   var STORE_MODELS = 'yg.models';
+  var STORE_MODEL_STATUS = 'yg.modelStatus';
   var MAX_SESSIONS = 60;
   var MAX_MESSAGES = 200;
   var MAX_IMAGES_PER_MESSAGE = 4;
@@ -41,6 +42,7 @@
     sessions: loadSessions(),
     currentId: loadCurrentId(),
     models: loadModelsCache(),
+    modelStatus: loadModelStatus(),
     pendingImages: [],
     pendingFiles: [],
     uploading: false,
@@ -117,12 +119,16 @@
     keyInput: $('keyInput'),
     baseInput: $('baseInput'),
     modelInput: $('modelInput'),
+    modelListSettings: $('modelListSettings'),
+    refreshModels: $('refreshModels'),
+    probeModels: $('probeModels'),
+    importEntry: $('importEntry'),
+    pickerTitle: $('pickerTitle'),
     sysInput: $('sysInput'),
     thinkSwitch: $('thinkSwitch'),
     compactSwitch: $('compactSwitch'),
     effortField: $('effortField'),
     themeChips: $('themeChips'),
-    modelChips: $('modelChips'),
     effortChips: $('effortChips'),
     modelSheet: $('modelSheet'),
     modelBackdrop: $('modelBackdrop'),
@@ -155,6 +161,14 @@
 
   function loadCurrentId() {
     return localStorage.getItem(STORE_CURRENT) || null;
+  }
+
+  function loadModelStatus() {
+    try {
+      var cached = JSON.parse(localStorage.getItem(STORE_MODEL_STATUS) || 'null');
+      if (cached && cached.map) return cached;
+    } catch (e) { /* ignore */ }
+    return { at: 0, map: {} };
   }
 
   function loadModelsCache() {
@@ -297,6 +311,119 @@
     return levels.indexOf(state.settings.effort) >= 0 ? state.settings.effort : levels[levels.length - 1];
   }
 
+  function modelStatusText(status) {
+    if (!status) return { cls: '', text: '' };
+    if (status.state === 'ok') return { cls: 'ok', text: '可用' };
+    if (status.state === 'fail') return { cls: 'fail', text: '不可用' };
+    return { cls: 'checking', text: '检测中' };
+  }
+
+  function renderModelList() {
+    if (!els.modelListSettings) return;
+    els.modelListSettings.innerHTML = '';
+
+    var list = (state.models.list && state.models.list.length) ? state.models.list : FALLBACK_MODELS;
+    list.forEach(function (meta) {
+      var status = state.modelStatus.map[meta.id];
+      var stateInfo = modelStatusText(status);
+
+      var row = document.createElement('div');
+      row.className = 'model-row' + (state.settings.model === meta.id ? ' selected' : '');
+
+      var main = document.createElement('div');
+      main.className = 'model-main';
+      var name = document.createElement('span');
+      name.className = 'model-name';
+      name.textContent = meta.name || meta.id;
+      var idLine = document.createElement('span');
+      idLine.className = 'model-id';
+      var bits = [meta.id];
+      if (meta.context_window) bits.push('上下文 ' + formatTokens(meta.context_window));
+      idLine.textContent = bits.join(' · ');
+      main.appendChild(name);
+      main.appendChild(idLine);
+
+      var stateEl = document.createElement('span');
+      stateEl.className = 'model-state ' + stateInfo.cls;
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      stateEl.appendChild(dot);
+      if (stateInfo.text) {
+        var stateText = document.createElement('span');
+        stateText.textContent = stateInfo.text;
+        stateEl.appendChild(stateText);
+      }
+
+      row.appendChild(main);
+      row.appendChild(stateEl);
+      row.addEventListener('click', function () {
+        state.settings.model = meta.id;
+        var levels = effortLevels();
+        if (levels.indexOf(state.settings.effort) < 0) state.settings.effort = levels[levels.length - 1];
+        saveSettings();
+        syncSettingUI();
+      });
+      els.modelListSettings.appendChild(row);
+    });
+  }
+
+  var probing = false;
+
+  async function probeOne(modelId) {
+    state.modelStatus.map[modelId] = { state: 'checking' };
+    state.modelStatus.at = Date.now();
+    renderModelList();
+    renderModelSheet();
+
+    var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
+    try {
+      var response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + state.settings.apiKey.trim()
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: 'user', content: 'ping' }],
+          max_tokens: 1,
+          stream: false,
+          thinking: { type: 'disabled' }
+        })
+      });
+      if (!response.ok) {
+        var raw = '';
+        try { raw = await response.text(); } catch (e) { /* ignore */ }
+        throw new Error(describeHttpError(response.status, raw));
+      }
+      state.modelStatus.map[modelId] = { state: 'ok' };
+    } catch (e) {
+      state.modelStatus.map[modelId] = { state: 'fail', message: (e && e.message) || '不可用' };
+    }
+
+    state.modelStatus.at = Date.now();
+    try {
+      localStorage.setItem(STORE_MODEL_STATUS, JSON.stringify(state.modelStatus));
+    } catch (e) { /* ignore */ }
+    renderModelList();
+    renderModelSheet();
+  }
+
+  async function probeModels(force) {
+    if (probing || !state.settings.apiKey.trim()) return;
+    var list = (state.models.list && state.models.list.length) ? state.models.list : FALLBACK_MODELS;
+    if (!force && Date.now() - (state.modelStatus.at || 0) < 24 * 3600 * 1000) return;
+
+    probing = true;
+    try {
+      for (var i = 0; i < list.length; i++) {
+        await probeOne(list[i].id);
+      }
+    } finally {
+      probing = false;
+    }
+  }
+
   function fetchModels(force) {
     if (!state.settings.apiKey.trim()) return;
     var cache = state.models;
@@ -311,8 +438,13 @@
         state.models = { list: json.data, at: Date.now() };
         try { localStorage.setItem(STORE_MODELS, JSON.stringify(state.models)); } catch (e) { /* ignore */ }
         renderModelSheet();
+        renderModelList();
         renderEffortChips();
         syncModelTools();
+        if (!state.settings.apiKey || state.settings.apiKey.length < 10) return;
+        if (Date.now() - (state.modelStatus.at || 0) > 24 * 3600 * 1000) {
+          probeModels(true);
+        }
       })
       .catch(function () { /* 离线或接口不可用：用内置兜底 */ });
   }
@@ -365,7 +497,7 @@
     els.effortField.hidden = !state.settings.thinking;
 
     markChips(els.themeChips, 'themeMode', state.settings.theme);
-    markChips(els.modelChips, 'modelChip', state.settings.model);
+    renderModelList();
     renderEffortChips();
     syncModelTools();
   }
@@ -1344,20 +1476,38 @@
 
   function openPicker() {
     if (state.sending || state.compacting || state.uploading) return;
+    state.pickerMode = 'attach';
 
     if (window.Android && window.Android.listDir) {
       if (window.Android.hasMediaPermission && !window.Android.hasMediaPermission()) {
         window.Android.requestMediaPermission();
         return;
       }
-      showPicker();
+      showPicker('attach');
       return;
     }
     if (els.filePicker) els.filePicker.click();
   }
 
-  function showPicker() {
-    state.pickerTab = 'image';
+  function openImportPicker() {
+    if (state.sending || state.compacting || state.uploading) return;
+    state.pickerMode = 'import';
+    if (window.Android && window.Android.listDir) {
+      showPicker('import');
+      return;
+    }
+    if (els.filePicker) els.filePicker.click();
+  }
+
+  function showPicker(mode) {
+    state.pickerMode = mode || 'attach';
+    if (els.pickerTitle) {
+      els.pickerTitle.textContent = state.pickerMode === 'import' ? '导入聊天记录' : '添加附件';
+    }
+    var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
+    if (imageTab) imageTab.hidden = state.pickerMode === 'import';
+
+    state.pickerTab = state.pickerMode === 'import' ? 'file' : 'image';
     state.pickerPicked = { image: {}, doc: {} };
     state.imageList = null;
     state.imagesOffset = 0;
@@ -1374,7 +1524,7 @@
     syncPickerTabs();
     renderPicker();
     updatePickerCount();
-    loadImagePage(true);
+    if (state.pickerMode !== 'import') loadImagePage(true);
     loadDir(state.workspacePath || '');
   }
 
@@ -1385,7 +1535,7 @@
 
   window.__onPermissionResult = function (granted) {
     if (!granted) showToast('未授权相册，仍可在「文件」里浏览其它目录');
-    showPicker();
+    showPicker(state.pickerMode || 'attach');
   };
 
   window.__onAppResume = function () {
@@ -1571,6 +1721,13 @@
   }
 
   function renderFileTab() {
+    if (state.pickerMode === 'import') {
+      var hint = document.createElement('div');
+      hint.className = 'picker-warn';
+      hint.textContent = '选择官方导出的 deepseek_data-*.zip。文件可以放在「工作区」，授权「所有文件访问」后也能浏览整个存储。';
+      els.pickerBody.appendChild(hint);
+    }
+
     if (els.pickerBar) {
       els.pickerBar.hidden = false;
       els.pickerPath.textContent = state.dirPath || state.workspacePath || '工作区';
@@ -1622,7 +1779,11 @@
         return;
       }
 
-      var supported = item.isDoc || item.isImage;
+      var ext = (item.ext || '').toLowerCase();
+      var importable = !item.dir && (ext === 'zip' || ext === 'json');
+      var supported = state.pickerMode === 'import'
+        ? importable
+        : (item.isDoc || item.isImage);
       var key = item.path;
       var selected = supported && (state.pickerPicked.doc[key] || state.pickerPicked.image[key]);
       var row = document.createElement('div');
@@ -1647,6 +1808,12 @@
       row.appendChild(icon);
       row.appendChild(meta);
       row.addEventListener('click', function () {
+        if (state.pickerMode === 'import') {
+          if (!supported) { showError('请选择官方导出的 .zip 文件'); return; }
+          closePicker();
+          startImport(key);
+          return;
+        }
         if (!supported) { showError('这个文件类型暂不支持上传'); return; }
         if (item.isImage) {
           if (!supportsImages()) { showError('当前模型不支持图片'); return; }
@@ -1665,6 +1832,74 @@
       els.pickerBody.appendChild(row);
     });
   }
+
+  function startImport(path) {
+    if (!(window.Android && window.Android.importHistory)) {
+      showError('当前环境不支持导入');
+      return;
+    }
+    state.importBuffer = '';
+    showToast('正在解析导入包…');
+    window.Android.importHistory(path);
+  }
+
+  window.__onImportChunk = function (index, chunk) {
+    state.importBuffer += chunk;
+  };
+
+  window.__onImportDone = function () {
+    var buffer = state.importBuffer || '';
+    state.importBuffer = '';
+    try {
+      var arr = JSON.parse(buffer || '[]');
+      if (!Array.isArray(arr) || !arr.length) {
+        showError('导入包里没有会话');
+        return;
+      }
+      var imported = 0;
+      var firstId = null;
+      arr.forEach(function (item) {
+        var messages = (item.messages || []).map(function (m) {
+          return {
+            role: m.role === 'user' ? 'user' : 'assistant',
+            content: m.content || '',
+            reasoning: m.reasoning || '',
+            seconds: (typeof m.seconds === 'number') ? m.seconds : undefined,
+            ts: item.updated_at || Date.now()
+          };
+        }).filter(function (m) { return m.content || m.reasoning; });
+
+        if (!messages.length) return;
+        var id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        var session = {
+          id: id,
+          title: item.title || '导入的对话',
+          createdAt: item.inserted_at || Date.now(),
+          updatedAt: item.updated_at || Date.now(),
+          messages: messages,
+          imported: true
+        };
+        state.sessions.unshift(session);
+        if (!firstId) firstId = id;
+        imported++;
+      });
+
+      if (state.sessions.length > MAX_SESSIONS) state.sessions = state.sessions.slice(0, MAX_SESSIONS);
+      if (firstId) state.currentId = firstId;
+      persistSessions();
+      persistCurrent();
+      renderSessionList();
+      renderCurrent();
+      showToast(imported ? ('已导入 ' + imported + ' 个会话') : '没有可导入的会话');
+    } catch (e) {
+      showError('导入结果解析失败');
+    }
+  };
+
+  window.__onImportError = function (message) {
+    state.importBuffer = '';
+    showError(message || '导入失败');
+  };
 
   function confirmPicker() {
     var images = Object.keys(state.pickerPicked.image).map(function (key) {
@@ -2810,6 +3045,9 @@
       var mods = (meta.input_modalities || ['text']).map(function (x) { return x === 'image' ? '图片' : '文本'; });
       bits.push(mods.join('+'));
       if (meta.effort && meta.effort.supported_levels) bits.push('思考 ' + meta.effort.supported_levels.join('/'));
+      var status = state.modelStatus.map[meta.id];
+      if (status && status.state === 'ok') bits.push('✓ 可用');
+      else if (status && status.state === 'fail') bits.push('✗ 不可用');
       tags.textContent = bits.join(' · ');
 
       main.appendChild(name);
@@ -2949,6 +3187,18 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  els.importEntry.addEventListener('click', openImportPicker);
+  els.refreshModels.addEventListener('click', function () {
+    fetchModels(true);
+    setTimeout(function () { probeModels(true); }, 800);
+    showToast('正在拉取模型列表…');
+  });
+  els.probeModels.addEventListener('click', function () {
+    if (!state.settings.apiKey.trim()) { showError('先填 API Key'); return; }
+    showToast('开始检测模型可用性…');
+    probeModels(true);
+  });
+
   els.aboutEntry.addEventListener('click', openAbout);
   els.aboutBack.addEventListener('click', function () { closeAbout(); });
   els.settingsSave.addEventListener('click', function () { closeSettings(true); });
@@ -3024,17 +3274,6 @@
     });
   });
 
-  Array.prototype.forEach.call(els.modelChips.querySelectorAll('.chip'), function (btn) {
-    btn.addEventListener('click', function () {
-      state.settings.model = btn.dataset.modelChip;
-      els.modelInput.value = state.settings.model;
-      var levels = effortLevels();
-      if (levels.indexOf(state.settings.effort) < 0) state.settings.effort = levels[levels.length - 1];
-      saveSettings();
-      syncSettingUI();
-    });
-  });
-
   els.thinkSwitch.addEventListener('click', function () {
     state.settings.thinking = !state.settings.thinking;
     saveSettings();
@@ -3062,7 +3301,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.8';
+  var APP_VERSION = '1.3.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();

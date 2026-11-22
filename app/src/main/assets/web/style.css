@@ -2245,3 +2245,91 @@ html[data-theme="light"] .drawer {
 .picker-dir:active { background: var(--hover); }
 .picker-dir .dir-icon { color: var(--brand-text); flex: 0 0 auto; }
 .picker-dir .file-name { font-size: 13px; color: var(--text); }
+
+/* ---------- 模型列表 / 检测 ---------- */
+
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+  transition: background-color .2s var(--ease), border-color .2s var(--ease);
+}
+
+.model-row:active { background: var(--hover); }
+.model-row.selected {
+  border-color: var(--ghost-border);
+  background: var(--ghost-fill);
+}
+
+.model-row .model-main { flex: 1; min-width: 0; }
+
+.model-row .model-name {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-row .model-id {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.model-state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text-3);
+  max-width: 40%;
+}
+
+.model-state .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: 0 0 auto;
+}
+
+.model-state.ok { color: var(--brand-text); }
+.model-state.ok .dot { background: var(--brand); }
+.model-state.fail { color: var(--error); }
+.model-state.fail .dot { background: var(--error); }
+.model-state.checking .dot { background: var(--brand); animation: pulse 1.4s linear infinite; }
+
+.model-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mini-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mini-btn:active { background: var(--hover); }

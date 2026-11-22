@@ -55,6 +55,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.time.Instant
+import java.util.zip.ZipFile
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
@@ -433,6 +435,75 @@ class MainActivity : ComponentActivity() {
             }.start()
         }
 
+        /** 导入官方导出的聊天记录 ZIP（export_format_version = 3），分块回传 */
+        @JavascriptInterface
+        fun importHistory(path: String) {
+            Thread {
+                try {
+                    val rawPath = if (path.startsWith("file://")) Uri.parse(path).path ?: path else path
+                    val file = File(rawPath)
+                    if (!file.exists()) throw IllegalStateException("文件不存在：$rawPath")
+
+                    val sessions = JSONArray()
+                    ZipFile(file).use { zip ->
+                        val manifestEntry = zip.entries().asSequence()
+                            .firstOrNull { it.name == "manifest.json" || it.name.endsWith("/manifest.json") }
+                            ?: throw IllegalStateException("不是官方导出包：缺少 manifest.json")
+                        val manifest = JSONObject(
+                            zip.getInputStream(manifestEntry).bufferedReader().readText()
+                        )
+                        val version = manifest.optInt("export_format_version", 0)
+                        if (version != 3) {
+                            throw IllegalStateException("不支持的导出格式版本：$version（需要 3）")
+                        }
+
+                        val entries = zip.entries().asSequence()
+                            .filter {
+                                it.name.startsWith("chat_sessions/") &&
+                                    it.name.endsWith(".json") &&
+                                    !it.name.contains("_files/")
+                            }
+                            .toList()
+
+                        entries.forEach { entry ->
+                            runCatching {
+                                val text = zip.getInputStream(entry).bufferedReader().readText()
+                                convertArchiveSession(JSONObject(text))?.let { sessions.put(it) }
+                            }
+                        }
+                    }
+
+                    if (sessions.length() == 0) throw IllegalStateException("没有可导入的会话")
+
+                    val payload = sessions.toString()
+                    val chunkSize = 180_000
+                    var index = 0
+                    var chunkIndex = 0
+                    while (index < payload.length) {
+                        val end = minOf(index + chunkSize, payload.length)
+                        val chunk = payload.substring(index, end)
+                        val i = chunkIndex
+                        webView.post {
+                            callJs(
+                                "window.__onImportChunk && window.__onImportChunk(" +
+                                    "$i," + JSONObject.quote(chunk) + ")"
+                            )
+                        }
+                        index = end
+                        chunkIndex++
+                    }
+                    webView.post { callJs("window.__onImportDone && window.__onImportDone()") }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onImportError && window.__onImportError(" +
+                                JSONObject.quote(e.message ?: "导入失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
         @JavascriptInterface
         fun hasMediaPermission(): Boolean {
             return ContextCompat.checkSelfPermission(
@@ -669,6 +740,78 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun convertArchiveSession(json: JSONObject): JSONObject? {
+        val messagesArray = json.optJSONArray("messages") ?: return null
+        val nodes = HashMap<Int, JSONObject>()
+        for (i in 0 until messagesArray.length()) {
+            val node = messagesArray.optJSONObject(i) ?: continue
+            nodes[node.optInt("id")] = node
+        }
+        if (nodes.isEmpty()) return null
+
+        var current = json.optInt("current_message_id", -1)
+        if (!nodes.containsKey(current)) current = nodes.keys.maxOrNull() ?: return null
+
+        val chain = ArrayList<JSONObject>()
+        var guard = 0
+        while (nodes.containsKey(current) && guard++ < 10000) {
+            val node = nodes[current]!!
+            chain.add(node)
+            val parent = node.optInt("parent_id", -1)
+            if (parent < 0 || parent == current) break
+            current = parent
+        }
+        chain.reverse()
+
+        val outMessages = JSONArray()
+        chain.forEach { node ->
+            val role = node.optString("role")
+            val fragments = node.optJSONArray("fragments")
+            val content = StringBuilder()
+            val think = StringBuilder()
+            var seconds: Int? = null
+
+            if (fragments != null) {
+                for (i in 0 until fragments.length()) {
+                    val fragment = fragments.optJSONObject(i) ?: continue
+                    when (fragment.optString("type")) {
+                        "REQUEST", "RESPONSE" -> content.append(fragment.optString("content"))
+                        "THINK" -> {
+                            think.append(fragment.optString("content"))
+                            if (seconds == null) {
+                                val elapsed = fragment.optInt("elapsed_secs", 0)
+                                if (elapsed > 0) seconds = elapsed
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (content.isEmpty() && think.isEmpty()) return@forEach
+            val message = JSONObject()
+                .put("role", if (role == "USER") "user" else "assistant")
+                .put("content", content.toString())
+            if (think.isNotEmpty()) message.put("reasoning", think.toString())
+            if (seconds != null) message.put("seconds", seconds)
+            outMessages.put(message)
+        }
+
+        if (outMessages.length() == 0) return null
+
+        val title = json.optString("title").ifBlank { "导入的对话" }
+        return JSONObject()
+            .put("title", title)
+            .put("inserted_at", parseIsoMillis(json.optString("inserted_at")))
+            .put("updated_at", parseIsoMillis(json.optString("updated_at")))
+            .put("messages", outMessages)
+    }
+
+    private fun parseIsoMillis(value: String): Long {
+        if (value.isBlank()) return System.currentTimeMillis()
+        return runCatching { Instant.parse(value).toEpochMilli() }
+            .getOrElse { System.currentTimeMillis() }
+    }
 
     private fun workspaceDir(): File {
         // 有「所有文件访问」权限时用公开目录 /sdcard/神羽瑶光；

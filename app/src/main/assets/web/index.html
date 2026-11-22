@@ -92,7 +92,7 @@
   <div class="picker-backdrop" id="pickerBackdrop"></div>
   <section class="picker" id="picker" aria-label="选择附件">
     <div class="picker-head">
-      <span class="picker-title">添加附件</span>
+      <span class="picker-title" id="pickerTitle">添加附件</span>
       <button class="link-btn" id="pickerClose">关闭</button>
     </div>
     <div class="picker-tabs">
@@ -214,11 +214,12 @@
 
     <label class="field">
       <span class="field-label">模型</span>
-      <div class="chips" id="modelChips">
-        <button class="chip" data-model-chip="deepseek-flash">deepseek-flash</button>
-        <button class="chip" data-model-chip="deepseek-v4-pro">deepseek-v4-pro</button>
+      <div class="model-list" id="modelListSettings"></div>
+      <div class="model-actions">
+        <button class="mini-btn" id="refreshModels" type="button">拉取模型</button>
+        <button class="mini-btn" id="probeModels" type="button">检测可用性</button>
       </div>
-      <input id="modelInput" type="text" autocomplete="off" spellcheck="false" placeholder="自定义模型名">
+      <input id="modelInput" type="text" autocomplete="off" spellcheck="false" placeholder="自定义模型名（也可直接填）">
     </label>
 
     <div class="field row-field">
@@ -251,6 +252,11 @@
       <textarea id="sysInput" rows="3" placeholder="可选，例如：你是一个简洁的助手"></textarea>
     </label>
 
+    <button class="about-entry" id="importEntry">
+      <span>导入聊天记录（官方导出 ZIP）</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
     <button class="about-entry" id="aboutEntry">
       <span>关于与致谢</span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -273,7 +279,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.2.8</div>
+      <div class="about-version" id="aboutVersion">v1.3.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 
