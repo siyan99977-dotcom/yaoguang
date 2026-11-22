@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.siyan.shenyu.yaoguang.data.Settings
 import com.siyan.shenyu.yaoguang.data.SettingsStore
+import com.siyan.shenyu.yaoguang.data.ThemeMode
 import com.siyan.shenyu.yaoguang.net.ApiMessage
 import com.siyan.shenyu.yaoguang.net.DeepSeekApi
 import com.siyan.shenyu.yaoguang.net.StreamEvent
@@ -21,6 +22,7 @@ data class ChatMessage(
     val content: String = "",
     val reasoning: String = "",
     val streaming: Boolean = false,
+    val reasoningSeconds: Int? = null,
 )
 
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
@@ -39,9 +41,28 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** 空会话时的问候语（与官方前端一致的文案） */
+    val greeting: String = "今天有什么可以帮到你？"
+
     fun updateSettings(newSettings: Settings) {
         settings = newSettings
         SettingsStore.save(getApplication(), newSettings)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        updateSettings(settings.copy(themeMode = mode))
+    }
+
+    fun toggleTheme(currentlyDark: Boolean) {
+        setThemeMode(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
+    }
+
+    fun setModel(model: String) {
+        updateSettings(settings.copy(model = model))
+    }
+
+    fun toggleThinking() {
+        updateSettings(settings.copy(thinkingEnabled = !settings.thinkingEnabled))
     }
 
     fun dismissError() {
@@ -69,6 +90,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         messages.add(ChatMessage(role = "user", content = prompt))
         val placeholder = messages.size
+        val startedAt = System.currentTimeMillis()
         messages.add(ChatMessage(role = "assistant", streaming = true))
         sending = true
 
@@ -99,7 +121,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } finally {
                 if (placeholder < messages.size) {
-                    messages[placeholder] = messages[placeholder].copy(streaming = false)
+                    messages[placeholder] = messages[placeholder].copy(
+                        streaming = false,
+                        reasoningSeconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt(),
+                    )
                 }
                 sending = false
             }

@@ -9,6 +9,17 @@ object Effort {
     const val MAX = "max"
 }
 
+enum class ThemeMode {
+    SYSTEM, LIGHT, DARK;
+
+    val label: String
+        get() = when (this) {
+            SYSTEM -> "跟随系统"
+            LIGHT -> "浅色"
+            DARK -> "深色"
+        }
+}
+
 data class Settings(
     val apiKey: String = "",
     val baseUrl: String = "https://api.deepseek.com",
@@ -16,6 +27,7 @@ data class Settings(
     val systemPrompt: String = "",
     val thinkingEnabled: Boolean = true,
     val reasoningEffort: String = Effort.HIGH,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
 ) {
     val isReady: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
 }
@@ -33,6 +45,9 @@ object SettingsStore {
             systemPrompt = sp.getString("systemPrompt", defaults.systemPrompt).orEmpty(),
             thinkingEnabled = sp.getBoolean("thinkingEnabled", defaults.thinkingEnabled),
             reasoningEffort = sp.getString("reasoningEffort", defaults.reasoningEffort).orEmpty(),
+            themeMode = runCatching {
+                ThemeMode.valueOf(sp.getString("themeMode", defaults.themeMode.name).orEmpty())
+            }.getOrDefault(defaults.themeMode),
         )
     }
 
@@ -44,6 +59,7 @@ object SettingsStore {
             .putString("systemPrompt", settings.systemPrompt)
             .putBoolean("thinkingEnabled", settings.thinkingEnabled)
             .putString("reasoningEffort", settings.reasoningEffort)
+            .putString("themeMode", settings.themeMode.name)
             .apply()
     }
 }
