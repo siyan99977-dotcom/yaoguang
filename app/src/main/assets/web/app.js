@@ -65,6 +65,7 @@
     renderLimit: 60,
     diagResults: [],
     speakingIndex: null,
+    autoScroll: true,
     preserveScroll: false,
     pickerTab: 'image',
     pickerPicked: { image: {}, doc: {} },
@@ -1685,6 +1686,8 @@
   }
 
   function renderCurrent() {
+    var prevTop = els.messages.scrollTop;
+    var prevAuto = state.autoScroll;
     els.messages.innerHTML = '';
     var session = currentSession();
     if (!session || !session.messages.length) {
@@ -1719,11 +1722,13 @@
 
     if (state.preserveScroll) {
       state.preserveScroll = false;
-    } else {
+    } else if (prevAuto) {
       scrollToBottom(true);
+    } else {
+      els.messages.scrollTop = Math.min(prevTop, els.messages.scrollHeight);
+      updateScrollHint();
     }
     updateContextBar();
-    updateScrollHint();
   }
 
   function loadEarlierMessages() {
@@ -2399,6 +2404,7 @@
       if (state.sessions.length > MAX_SESSIONS) state.sessions = state.sessions.slice(0, MAX_SESSIONS);
       if (firstId) state.currentId = firstId;
       state.renderLimit = 60;
+      state.autoScroll = true;
       persistSessions();
       persistCurrent();
       renderSessionList();
@@ -3267,6 +3273,7 @@
     stopSpeaking();
     dropPrivateSessions();
     state.renderLimit = 60;
+    state.autoScroll = true;
     state.currentId = id;
     persistCurrent();
     renderCurrent();
@@ -3279,6 +3286,7 @@
     stopSpeaking();
     dropPrivateSessions();
     state.renderLimit = 60;
+    state.autoScroll = true;
     state.currentId = null;
     persistCurrent();
     els.messages.innerHTML = '';
@@ -3448,6 +3456,7 @@
     state.sending = true;
     setSendingUI(true);
 
+    state.autoScroll = true;
     renderCurrent();
     var handle = createAssistantNode(null, null);
     handle.streaming = true;
@@ -3644,7 +3653,6 @@
       setSendingUI(false);
       renderCurrent();
       updateContextBar();
-      scrollToBottom(true);
     }
   }
 
@@ -5221,9 +5229,14 @@
     }
   });
 
-  els.messages.addEventListener('scroll', updateScrollHint, { passive: true });
+  els.messages.addEventListener('scroll', function () {
+    var m = els.messages;
+    state.autoScroll = (m.scrollHeight - m.scrollTop - m.clientHeight) < 96;
+    updateScrollHint();
+  }, { passive: true });
 
   els.scrollBottomBtn.addEventListener('click', function () {
+    state.autoScroll = true;
     scrollToBottom(true, true);
   });
 
@@ -5285,7 +5298,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.7.1';
+  var APP_VERSION = '1.7.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
