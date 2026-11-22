@@ -63,6 +63,9 @@
       <h1 class="greeting">今天有什么可以帮到你？</h1>
     </div>
     <div class="messages" id="messages"></div>
+    <button class="scroll-bottom" id="scrollBottomBtn" aria-label="回到底部">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+    </button>
   </main>
 
   <!-- 历史对话抽屉 -->
@@ -139,16 +142,17 @@
   </button>
 </div>
 
-<!-- 设置 -->
-<div class="backdrop" id="settingsBackdrop"></div>
-<div class="sheet" id="settingsSheet" role="dialog" aria-label="设置">
-  <div class="sheet-handle"></div>
-  <div class="sheet-head">
-    <div class="sheet-title">设置</div>
-    <button class="link-btn" id="settingsClose">关闭</button>
-  </div>
+<!-- 设置页（整页滑入，非弹窗） -->
+<section class="page" id="settingsPage" aria-label="设置">
+  <header class="page-head">
+    <button class="icon-btn" id="settingsBack" aria-label="返回">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 class="page-title">设置</h2>
+    <button class="page-action" id="settingsSave">完成</button>
+  </header>
 
-  <div class="sheet-scroll">
+  <div class="page-body" id="settingsBody">
     <label class="field">
       <span class="field-label">外观</span>
       <div class="chips" id="themeChips">
@@ -204,14 +208,12 @@
 
     <label class="field">
       <span class="field-label">系统提示词</span>
-      <textarea id="sysInput" rows="2" placeholder="可选，例如：你是一个简洁的助手"></textarea>
+      <textarea id="sysInput" rows="3" placeholder="可选，例如：你是一个简洁的助手"></textarea>
     </label>
 
-    <div class="sheet-actions">
-      <button class="btn-primary" id="settingsSave">保存</button>
-    </div>
+    <div class="page-foot">设置会自动保存</div>
   </div>
-</div>
+</section>
 
 <script src="app.js"></script>
 </body>

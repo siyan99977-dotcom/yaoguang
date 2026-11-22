@@ -78,10 +78,11 @@
     toast: $('toast'),
     toastText: $('toastText'),
     toastAction: $('toastAction'),
-    settingsSheet: $('settingsSheet'),
-    settingsBackdrop: $('settingsBackdrop'),
-    settingsClose: $('settingsClose'),
+    settingsPage: $('settingsPage'),
+    settingsBack: $('settingsBack'),
+    settingsBody: $('settingsBody'),
     settingsSave: $('settingsSave'),
+    scrollBottomBtn: $('scrollBottomBtn'),
     keyInput: $('keyInput'),
     baseInput: $('baseInput'),
     modelInput: $('modelInput'),
@@ -400,10 +401,20 @@
     els.content.classList.toggle('has-messages', has);
   }
 
-  function scrollToBottom(force) {
+  function scrollToBottom(force, smooth) {
     var m = els.messages;
     var nearBottom = m.scrollHeight - m.scrollTop - m.clientHeight < 96;
-    if (force || nearBottom) m.scrollTop = m.scrollHeight;
+    if (!force && !nearBottom) return;
+    var top = m.scrollHeight;
+    if (smooth && m.scrollTo) m.scrollTo({ top: top, behavior: 'smooth' });
+    else m.scrollTop = top;
+    updateScrollHint();
+  }
+
+  function updateScrollHint() {
+    var m = els.messages;
+    var far = m.scrollHeight - m.scrollTop - m.clientHeight > 220;
+    els.scrollBottomBtn.classList.toggle('show', far);
   }
 
   /* ---------------- 上下文压缩 ---------------- */
@@ -1647,16 +1658,50 @@
 
   /* ---------------- 弹层 ---------------- */
 
-  function openSettings() {
-    syncSettingUI();
-    els.settingsBackdrop.classList.add('open');
-    els.settingsSheet.classList.add('open');
+  var settingsPushed = false;
+
+  function animateSettingsRows() {
+    var rows = els.settingsBody.children;
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].style.animationDelay = (0.025 * i + 0.03) + 's';
+    }
   }
 
-  function closeSettings() {
-    els.settingsBackdrop.classList.remove('open');
-    els.settingsSheet.classList.remove('open');
+  function openSettings() {
+    syncSettingUI();
+    if (els.settingsPage.classList.contains('open')) return;
+    try {
+      history.pushState({ ygSettings: true }, '');
+      settingsPushed = true;
+    } catch (e) {
+      settingsPushed = false;
+    }
+    els.settingsPage.classList.remove('scrolled');
+    els.settingsBody.scrollTop = 0;
+    els.settingsPage.classList.add('open');
+    animateSettingsRows();
   }
+
+  function closeSettingsVisual(save) {
+    if (save !== false) saveSettingsFromForm(false);
+    els.settingsPage.classList.remove('open');
+  }
+
+  function closeSettings(save) {
+    if (!els.settingsPage.classList.contains('open')) return;
+    closeSettingsVisual(save);
+    if (settingsPushed) {
+      settingsPushed = false;
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  window.addEventListener('popstate', function () {
+    if (els.settingsPage.classList.contains('open')) {
+      settingsPushed = false;
+      closeSettingsVisual(true);
+    }
+  });
 
   function renderModelSheet() {
     els.modelList.innerHTML = '';
@@ -1720,7 +1765,7 @@
     els.modelSheet.classList.remove('open');
   }
 
-  function saveSettingsFromForm() {
+  function saveSettingsFromForm(shouldClose) {
     state.settings.apiKey = els.keyInput.value.trim();
     state.settings.baseUrl = els.baseInput.value.trim() || DEFAULTS.baseUrl;
     state.settings.model = els.modelInput.value.trim() || DEFAULTS.model;
@@ -1728,7 +1773,7 @@
     state.settings.autoCompact = els.compactSwitch.getAttribute('aria-checked') === 'true';
     saveSettings();
     syncSettingUI();
-    closeSettings();
+    if (shouldClose) closeSettings(true);
     fetchModels(true);
     updateContextBar();
   }
@@ -1781,9 +1826,28 @@
   });
 
   els.settingsBtn.addEventListener('click', openSettings);
-  els.settingsClose.addEventListener('click', closeSettings);
-  els.settingsBackdrop.addEventListener('click', closeSettings);
-  els.settingsSave.addEventListener('click', saveSettingsFromForm);
+  els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  els.settingsSave.addEventListener('click', function () { closeSettings(true); });
+
+  els.settingsBody.addEventListener('scroll', function () {
+    els.settingsPage.classList.toggle('scrolled', els.settingsBody.scrollTop > 2);
+  });
+
+  // 从屏幕左缘右滑返回
+  var pageTouch = null;
+  els.settingsPage.addEventListener('touchstart', function (event) {
+    if (event.touches.length !== 1) { pageTouch = null; return; }
+    var touch = event.touches[0];
+    pageTouch = { x: touch.clientX, y: touch.clientY, edge: touch.clientX < 36 };
+  }, { passive: true });
+  els.settingsPage.addEventListener('touchend', function (event) {
+    if (!pageTouch || !pageTouch.edge) { pageTouch = null; return; }
+    var touch = event.changedTouches[0];
+    var dx = touch.clientX - pageTouch.x;
+    var dy = Math.abs(touch.clientY - pageTouch.y);
+    pageTouch = null;
+    if (dx > 80 && dy < 70) closeSettings(true);
+  }, { passive: true });
 
   var searchTimer = null;
   els.sessionSearch.addEventListener('input', function () {
@@ -1806,6 +1870,12 @@
       event.preventDefault();
       openExternal(link.href);
     }
+  });
+
+  els.messages.addEventListener('scroll', updateScrollHint, { passive: true });
+
+  els.scrollBottomBtn.addEventListener('click', function () {
+    scrollToBottom(true, true);
   });
 
   els.menuBtn.addEventListener('click', openDrawer);
