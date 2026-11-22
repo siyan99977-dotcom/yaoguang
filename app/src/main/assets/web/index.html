@@ -117,21 +117,29 @@
       <div class="attachments" id="attachments" hidden></div>
       <textarea id="input" rows="1" placeholder="给瑶光发送消息" enterkeyhint="send"></textarea>
       <div class="function-row">
-        <button class="icon-btn attach-btn" id="attachBtn" aria-label="添加图片">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5.2-5.2a2 2 0 0 0-2.8 0L4 20"/></svg>
-        </button>
-        <button class="pill" id="thinkBtn">
-          <svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.8h5.2l.1-.8c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/>
-            <path d="M9.4 19h5.2M10.2 22h3.6"/>
-          </svg>
-          深度思考
-        </button>
-        <button class="pill" id="modelBtn">
-          <span id="modelName">Flash</span>
-          <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="spacer"></div>
+        <div class="func-toggles">
+          <button class="icon-btn attach-btn" id="attachBtn" aria-label="添加图片">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5.2-5.2a2 2 0 0 0-2.8 0L4 20"/></svg>
+          </button>
+          <button class="pill" id="thinkBtn">
+            <svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.8h5.2l.1-.8c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/>
+              <path d="M9.4 19h5.2M10.2 22h3.6"/>
+            </svg>
+            深度思考
+          </button>
+          <button class="pill" id="searchBtn">
+            <svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.2"/>
+              <path d="M16 16l4.2 4.2"/>
+            </svg>
+            智能搜索
+          </button>
+          <button class="pill" id="modelBtn">
+            <span id="modelName">Flash</span>
+            <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
         <button class="send-btn" id="sendBtn" disabled aria-label="发送">
           <svg class="ico arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M12 4l-6 6M12 4l6 6"/></svg>
           <span class="stop" hidden></span>

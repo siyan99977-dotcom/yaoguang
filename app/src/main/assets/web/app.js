@@ -17,7 +17,8 @@
     thinking: true,
     effort: 'high',
     theme: 'system',
-    autoCompact: true
+    autoCompact: true,
+    search: false
   };
 
   var STORE_SETTINGS = 'yg.settings';
@@ -55,6 +56,7 @@
     input: $('input'),
     sendBtn: $('sendBtn'),
     thinkBtn: $('thinkBtn'),
+    searchBtn: $('searchBtn'),
     modelBtn: $('modelBtn'),
     modelName: $('modelName'),
     themeBtn: $('themeBtn'),
@@ -325,6 +327,7 @@
   function syncSettingUI() {
     els.modelName.textContent = shortModelName(state.settings.model);
     els.thinkBtn.classList.toggle('selected', !!state.settings.thinking);
+    els.searchBtn.classList.toggle('selected', !!state.settings.search);
     els.keyInput.value = state.settings.apiKey;
     els.baseInput.value = state.settings.baseUrl;
     els.modelInput.value = state.settings.model;
@@ -802,6 +805,123 @@
     return frag;
   }
 
+  /* ---------------- 联网搜索渲染 ---------------- */
+
+  function ensureSearch(handle) {
+    if (!handle.search) handle.search = { active: false, label: '', sources: [] };
+    return handle.search;
+  }
+
+  function addSource(handle, src) {
+    if (!src || !src.url) return;
+    var search = ensureSearch(handle);
+    for (var i = 0; i < search.sources.length; i++) {
+      if (search.sources[i].url === src.url) return;
+    }
+    search.sources.push({
+      url: src.url,
+      title: src.title || src.url,
+      site: src.site_name || src.site || ''
+    });
+  }
+
+  function collectSourcesFromCall(handle, call) {
+    if (!call) return;
+    if (Array.isArray(call.sources)) call.sources.forEach(function (src) { addSource(handle, src); });
+    if (call.page) addSource(handle, call.page);
+  }
+
+  function fillSources(container, sources) {
+    container.innerHTML = '';
+
+    var head = document.createElement('div');
+    head.className = 'sources-head';
+    head.textContent = '参考来源 · ' + sources.length;
+
+    var list = document.createElement('div');
+    list.className = 'sources-list';
+
+    sources.slice(0, 8).forEach(function (source, index) {
+      var item = document.createElement('a');
+      item.className = 'source-item';
+      item.href = source.url;
+
+      var idx = document.createElement('span');
+      idx.className = 'source-index';
+      idx.textContent = String(index + 1);
+
+      var title = document.createElement('span');
+      title.className = 'source-title';
+      title.textContent = source.title || source.url;
+
+      item.appendChild(idx);
+      item.appendChild(title);
+
+      if (source.site) {
+        var site = document.createElement('span');
+        site.className = 'source-site';
+        site.textContent = source.site;
+        item.appendChild(site);
+      }
+
+      item.addEventListener('click', function (event) {
+        event.preventDefault();
+        openExternal(source.url);
+      });
+      list.appendChild(item);
+    });
+
+    container.appendChild(head);
+    container.appendChild(list);
+  }
+
+  function paintSearch(handle) {
+    if (!handle || !handle.searchEl) return;
+    var search = handle.search;
+
+    if (!search || (!search.active && !search.sources.length)) {
+      handle.searchEl.hidden = true;
+    } else {
+      handle.searchEl.hidden = false;
+      handle.searchEl.classList.toggle('live', !!search.active);
+      handle.searchText.textContent = search.label || (search.active ? '正在搜索…' : '已联网搜索');
+    }
+
+    if (search && search.sources.length) {
+      handle.sourcesEl.hidden = false;
+      if (search.sources.length !== handle.sourcesCount) {
+        handle.sourcesCount = search.sources.length;
+        fillSources(handle.sourcesEl, search.sources);
+      }
+    } else if (handle.sourcesEl) {
+      handle.sourcesEl.hidden = true;
+    }
+  }
+
+  function handleServerToolEvent(handle, event) {
+    var search = ensureSearch(handle);
+    if (event.type === 'call_started') {
+      var call = event.call || {};
+      var action = call.action || {};
+      if (call.kind === 'search' || call.kind === 'deep_search' || call.kind === 'image_search' || call.kind === 'deep_image_search') {
+        var queries = (action.queries || []).join('、');
+        search.label = '正在搜索「' + (queries || '…') + '」';
+      } else if (call.kind === 'read_link' || action.type === 'read_link') {
+        search.label = '正在阅读 ' + (action.url || '');
+      } else if (action.type === 'open_page') {
+        search.label = '正在打开 ' + (action.url || '');
+      } else if (action.type === 'find_in_page') {
+        search.label = '正在页内查找「' + (action.pattern || '') + '」';
+      }
+      search.active = true;
+    } else if (event.type === 'call_completed') {
+      collectSourcesFromCall(handle, event.call);
+      search.active = false;
+      search.label = '已联网搜索 · ' + search.sources.length + ' 个来源';
+    }
+    paintSearch(handle);
+  }
+
   /* ---------------- 消息渲染 ---------------- */
 
   function messageActions(message, index) {
@@ -897,13 +1017,24 @@
     var contentEl = document.createElement('div');
     contentEl.className = 'assistant-text markdown';
 
+    var searchEl = document.createElement('div');
+    searchEl.className = 'search-status';
+    searchEl.hidden = true;
+    searchEl.innerHTML = '<span class="search-dot"></span><span class="search-text"></span>';
+
     var dots = document.createElement('div');
     dots.className = 'dots';
     dots.innerHTML = '<i></i><i></i><i></i>';
 
+    var sourcesEl = document.createElement('div');
+    sourcesEl.className = 'sources';
+    sourcesEl.hidden = true;
+
     el.appendChild(thinking);
+    el.appendChild(searchEl);
     el.appendChild(contentEl);
     el.appendChild(dots);
+    el.appendChild(sourcesEl);
     els.messages.appendChild(el);
 
     var h = {
@@ -914,6 +1045,11 @@
       thinkingText: thinking.querySelector('.thinking-text'),
       contentEl: contentEl,
       dots: dots,
+      searchEl: searchEl,
+      searchText: searchEl.querySelector('.search-text'),
+      sourcesEl: sourcesEl,
+      search: null,
+      sourcesCount: -1,
       reasoning: '',
       content: '',
       seconds: null,
@@ -927,6 +1063,14 @@
     });
 
     if (message) {
+      if (message.search) {
+        h.search = {
+          active: false,
+          label: message.search.label || '',
+          sources: (message.search.sources || []).slice()
+        };
+        paintSearch(h);
+      }
       h.reasoning = message.reasoning || '';
       h.content = message.content || '';
       h.seconds = (typeof message.seconds === 'number') ? message.seconds : null;
@@ -955,6 +1099,8 @@
       h.contentEl.textContent = '';
       h.dots.hidden = true;
     }
+
+    paintSearch(h);
   }
 
   var flushQueued = false;
@@ -1400,6 +1546,12 @@
     if (state.settings.thinking) {
       body.reasoning_effort = effectiveEffort();
     }
+    if (state.settings.search) {
+      body.tools = [
+        { type: 'deepseek_web_search' },
+        { type: 'deepseek_read_url' }
+      ];
+    }
     body.stream = true;
 
     var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
@@ -1432,8 +1584,20 @@
 
       if (json.usage) usage = json.usage;
 
-      var delta = json.choices && json.choices[0] && json.choices[0].delta;
+      var choice = json.choices && json.choices[0];
+      if (choice && choice.server_tool_event) {
+        handleServerToolEvent(handle, choice.server_tool_event);
+      }
+
+      var delta = choice && choice.delta;
       if (!delta) return;
+
+      if (delta.server_tool_calls) {
+        delta.server_tool_calls.forEach(function (step) {
+          (step.calls || []).forEach(function (call) { collectSourcesFromCall(handle, call); });
+        });
+        paintSearch(handle);
+      }
 
       if (delta.reasoning_content) {
         handle.reasoning += delta.reasoning_content;
@@ -1522,11 +1686,20 @@
       handle.seconds = Math.max(1, Math.round(((firstContentAt || performance.now()) - startedAt) / 1000));
       paintHandle(handle);
 
+      var searchPayload = null;
+      if (handle.search && (handle.search.sources.length || handle.search.label)) {
+        searchPayload = {
+          label: handle.search.label,
+          sources: handle.search.sources.slice()
+        };
+      }
+
       if (handle.content || handle.reasoning) {
         session.messages.push({
           role: 'assistant',
           content: handle.content,
           reasoning: handle.reasoning,
+          search: searchPayload,
           seconds: handle.seconds,
           usage: usage ? {
             input: usage.prompt_tokens,
@@ -1826,6 +1999,13 @@
     syncSettingUI();
   });
 
+  els.searchBtn.addEventListener('click', function () {
+    state.settings.search = !state.settings.search;
+    saveSettings();
+    syncSettingUI();
+    if (state.settings.search) showToast('已开启智能搜索：由模型决定是否联网');
+  });
+
   els.themeBtn.addEventListener('click', function () {
     state.settings.theme = isDark() ? 'light' : 'dark';
     saveSettings();
@@ -1933,7 +2113,7 @@
     var rect = composer.getBoundingClientRect ? composer.getBoundingClientRect() : null;
     var height = rect && rect.height ? rect.height : (composer.offsetHeight || 0);
     if (height > 0) {
-      document.documentElement.style.setProperty('--composer-space', Math.ceil(height + 14) + 'px');
+      document.documentElement.style.setProperty('--composer-space', Math.ceil(height + 28) + 'px');
     }
   }
 
