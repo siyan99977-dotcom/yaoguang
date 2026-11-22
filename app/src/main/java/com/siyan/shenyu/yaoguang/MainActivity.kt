@@ -88,6 +88,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var root: FrameLayout
     private var pageReady = false
+    private var insetTop = 0
+    private var insetBottom = 0
     private var streamCall: Call? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -304,7 +306,10 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
                     // 等这一帧真正画完再收启动画面
-                    view.post { pageReady = true }
+                    view.post {
+                        pageReady = true
+                        callJs("window.__onInsets && window.__onInsets($insetTop, $insetBottom)")
+                    }
                 }
             }
             addJavascriptInterface(ThemeBridge(), "Android")
@@ -327,7 +332,15 @@ class MainActivity : ComponentActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
+            insetTop = bars.top
+            insetBottom = maxOf(bars.bottom, ime.bottom)
+            // 顶部不再垫 Padding：让网页背景延伸到状态栏，避免出现一条白色分隔条
+            view.setPadding(0, 0, 0, insetBottom)
+            if (::webView.isInitialized) {
+                webView.post {
+                    callJs("window.__onInsets && window.__onInsets($insetTop, $insetBottom)")
+                }
+            }
             insets
         }
 
@@ -370,7 +383,8 @@ class MainActivity : ComponentActivity() {
         val color = chromeColor(dark)
         window.setBackgroundDrawable(ColorDrawable(color))
         // 直接给系统栏上色：不依赖窗口背景透出，浅色系统主题下也不会露出白条
-        window.statusBarColor = color
+        // 状态栏保持透明，由网页背景透上来；导航栏垫在 root 的 padding 上
+        window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = color
         window.decorView.setBackgroundColor(color)
         if (::root.isInitialized) {

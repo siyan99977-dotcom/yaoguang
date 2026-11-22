@@ -2257,6 +2257,13 @@
     state.pendingPickerTab = null;
   };
 
+  window.__onInsets = function (top, bottom) {
+    try {
+      document.documentElement.style.setProperty('--inset-top', Math.max(0, top || 0) + 'px');
+      document.documentElement.style.setProperty('--inset-bottom', Math.max(0, bottom || 0) + 'px');
+    } catch (e) { /* ignore */ }
+  };
+
   window.__onAppResume = function () {
     if (els.onboard && !els.onboard.hidden) {
       renderPermList();
@@ -6301,7 +6308,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.1.0';
+  var APP_VERSION = '2.1.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

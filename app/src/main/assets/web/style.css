@@ -48,6 +48,8 @@
   --radius-l: 22px;
   --radius-m: 14px;
   --radius-s: 10px;
+  --inset-top: 0px;
+  --inset-bottom: 0px;
 }
 
 html[data-font="kai"] {
@@ -126,6 +128,7 @@ html, body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-top: var(--inset-top);
   background:
     radial-gradient(70% 48% at 12% 6%, var(--ambient-a), transparent 62%),
     radial-gradient(62% 60% at 90% 94%, var(--ambient-b), transparent 66%),
@@ -237,6 +240,19 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   font-weight: 500;
   text-align: center;
   color: var(--text);
+}
+
+.poem {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  max-height: 68%;
+  padding: 8px 5vw;
+  font-family: var(--font);
+  font-size: clamp(19px, 5.4vw, 27px);
+  line-height: 2.05;
+  letter-spacing: 6px;
+  color: var(--text-2);
+  user-select: none;
 }
 
 .has-messages .welcome {
@@ -947,7 +963,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 
 .drawer {
   position: fixed;
-  top: 8px;
+  top: calc(8px + var(--inset-top));
   left: 8px;
   bottom: 8px;
   z-index: 60;
@@ -1576,6 +1592,7 @@ html[data-theme="light"] .drawer {
 .page {
   position: fixed;
   inset: 0;
+  padding-top: var(--inset-top);
   z-index: 70;
   display: flex;
   flex-direction: column;
@@ -2954,7 +2971,7 @@ html[data-theme="light"] .drawer {
   align-items: center;
   gap: 12px;
   padding: 18px 16px;
-  padding-top: calc(18px + env(safe-area-inset-top, 0px));
+  padding-top: calc(18px + var(--inset-top, 0px));
   background: linear-gradient(rgba(0,0,0,.55), transparent);
 }
 
@@ -3279,7 +3296,7 @@ html[data-theme="dark"][data-accent="pink"] {
   max-width: 480px;
   margin: 0 auto;
   padding: 48px 24px 32px;
-  padding-top: calc(48px + env(safe-area-inset-top, 0px));
+  padding-top: calc(48px + var(--inset-top, 0px));
   padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
 }
 
