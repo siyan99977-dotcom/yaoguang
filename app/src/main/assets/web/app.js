@@ -142,6 +142,7 @@
   }
 
   function showError(text) {
+    if (!text) text = '请求失败';
     els.errorText.textContent = text;
     els.errorBar.hidden = false;
   }
@@ -542,4 +543,27 @@
   autosize();
   updateSendButton();
   setHasMessages(false);
+  hideError();
+
+  /* 启动加载层：等首屏绘制完成 + 最短停留，然后淡出 */
+  (function dismissBoot() {
+    var boot = $('boot');
+    if (!boot) return;
+    var shownAt = performance.now();
+    var MIN_VISIBLE = 380;
+
+    function done() {
+      var wait = Math.max(0, MIN_VISIBLE - (performance.now() - shownAt));
+      setTimeout(function () {
+        boot.classList.add('done');
+        setTimeout(function () { boot.remove(); }, 420);
+      }, wait);
+    }
+
+    if (document.readyState === 'complete') {
+      requestAnimationFrame(done);
+    } else {
+      window.addEventListener('load', function () { requestAnimationFrame(done); });
+    }
+  })();
 })();

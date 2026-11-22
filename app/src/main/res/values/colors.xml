@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_deep">#FF05070D</color>
+    <color name="bg_deep">#FF151517</color>
     <color name="ic_launcher_bg">#FF070B14</color>
+    <color name="splash_light">#FFFFFFFF</color>
+    <color name="splash_dark">#FF151517</color>
 </resources>

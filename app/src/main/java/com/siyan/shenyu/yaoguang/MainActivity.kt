@@ -5,12 +5,17 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -18,23 +23,34 @@ import androidx.core.view.WindowInsetsCompat
  * 神羽 · 瑶光 —— 极薄的 WebView 壳。
  *
  * 界面、动画、请求全部在 assets/web 里用 HTML/CSS/JS/SVG 实现；
- * Kotlin 这层只负责：WebView 容器、系统栏配色、刘海/键盘避让。
+ * Kotlin 这层只负责：启动画面、WebView 容器、系统栏配色、刘海/键盘避让。
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    private var pageReady = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val dark = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DARK, false)
+        setTheme(
+            if (dark) R.style.Theme_Yaoguang_Splash_Dark else R.style.Theme_Yaoguang_Splash
+        )
 
-        val dark = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DARK, false)
+        super.onCreate(savedInstanceState)
+
+        // 启动画面一直留到网页首帧就绪，避免中间出现空白
+        val splash = installSplashScreen()
+        splash.setKeepOnScreenCondition { !pageReady }
+        Handler(Looper.getMainLooper()).postDelayed({ pageReady = true }, 1500)
+
+        enableEdgeToEdge()
         applyWindowChrome(dark)
 
         webView = WebView(this).apply {
             setBackgroundColor(chromeColor(dark))
+            overScrollMode = WebView.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -46,21 +62,42 @@ class MainActivity : ComponentActivity() {
                 displayZoomControls = false
                 mediaPlaybackRequiresUserGesture = false
                 cacheMode = WebSettings.LOAD_DEFAULT
+                // 首帧更快：允许离屏预光栅化
+                @Suppress("DEPRECATION")
+                offscreenPreRaster = true
             }
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    super.onPageFinished(view, url)
+                    // 等这一帧真正画完再收启动画面
+                    view.post { pageReady = true }
+                }
+            }
             addJavascriptInterface(ThemeBridge(), "Android")
             loadUrl("file:///android_asset/web/index.html")
         }
 
-        // 让网页拿到真实可视区域：顶部状态栏、底部导航栏/键盘都由原生 padding 让位
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        // 用一个容器接收系统栏/键盘 inset，避免 WebView 自身吞掉 inset 导致顶栏压住状态栏
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(chromeColor(dark))
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER,
+                ),
+            )
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             view.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
             insets
         }
 
-        setContentView(webView)
+        setContentView(root)
     }
 
     override fun onDestroy() {

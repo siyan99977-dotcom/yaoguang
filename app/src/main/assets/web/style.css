@@ -713,3 +713,99 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ---------- 启动加载动画 ---------- */
+
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: var(--bg);
+  transition: opacity .38s var(--ease), visibility .38s var(--ease);
+}
+
+.boot.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-mark {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+}
+
+.boot-mark::before {
+  content: "";
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--brand) 0%, transparent 65%);
+  opacity: .12;
+  animation: bootGlow 2.4s ease-in-out infinite;
+}
+
+.boot-star {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  fill: var(--brand);
+  animation: starIn .7s var(--ease) both, breathe 2.6s ease-in-out .7s infinite;
+}
+
+.boot-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: var(--brand);
+  border-right-color: var(--brand);
+  opacity: .75;
+  animation: spin 1.15s linear infinite;
+}
+
+.boot-title {
+  font-size: 15px;
+  letter-spacing: 6px;
+  color: var(--text);
+  animation: fadeUp .55s var(--ease) .08s both;
+}
+
+.boot-sub {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--text-3);
+  animation: fadeUp .55s var(--ease) .16s both;
+}
+
+@keyframes starIn {
+  from { opacity: 0; transform: scale(.55) rotate(-30deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+@keyframes bootGlow {
+  0%, 100% { opacity: .08; transform: scale(.9); }
+  50% { opacity: .16; transform: scale(1.05); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
