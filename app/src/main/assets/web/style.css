@@ -61,6 +61,9 @@ html[data-theme="dark"] {
 
 * { box-sizing: border-box; }
 
+/* 全局兜底：class 里的 display 会盖过浏览器默认的 [hidden]，必须显式声明 */
+[hidden] { display: none !important; }
+
 html, body {
   height: 100%;
   margin: 0;
