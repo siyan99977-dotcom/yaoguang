@@ -3144,3 +3144,117 @@ html[data-theme="dark"][data-accent="pink"] {
 }
 
 .branch-nav button:disabled { opacity: .35; }
+
+/* ---------- 隐私 / 应用锁 ---------- */
+
+.settings-section-title {
+  margin: 20px 0 8px;
+  font-size: 11px;
+  letter-spacing: .5px;
+  color: var(--text-3);
+}
+
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.lock-overlay[hidden] { display: none !important; }
+
+.lock-card {
+  width: min(320px, 86vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lock-logo {
+  font-size: 20px;
+  letter-spacing: 6px;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+
+.lock-title { font-size: 15px; color: var(--text); margin-bottom: 16px; }
+
+.lock-dots {
+  display: flex;
+  gap: 14px;
+  min-height: 16px;
+  margin-bottom: 6px;
+}
+
+.lock-dots i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border-l3);
+  background: transparent;
+}
+
+.lock-dots i.on { background: var(--brand); border-color: var(--brand); }
+
+.lock-error {
+  min-height: 18px;
+  font-size: 11px;
+  color: var(--error);
+  margin-bottom: 10px;
+}
+
+.lock-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  width: 100%;
+}
+
+.lock-key {
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--inline-code);
+  color: var(--text);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.lock-key:active { background: var(--hover); }
+.lock-key.ghost { font-size: 13px; color: var(--text-2); }
+
+.lock-unlock {
+  margin-top: 16px;
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.lock-unlock:active { opacity: .9; }
+
+.shake { animation: lock-shake .32s ease; }
+
+@keyframes lock-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-7px); }
+  75% { transform: translateX(7px); }
+}
+
+.pin-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pin-actions .mini-btn { height: 36px; padding: 0 18px; font-size: 13px; }

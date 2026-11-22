@@ -23,6 +23,7 @@
     customFontUrl: '',
     fontSize: 'standard',
     accent: 'blue',
+    disguise: 'normal',
     activeCardId: '',
     deviceCmd: false,
     deviceMode: 'auto',
@@ -60,6 +61,9 @@
     groupCollapse: loadGroupCollapse(),
     shellStatus: {},
     locationCard: null,
+    lockBuffer: '',
+    pinMode: 'setup',
+    backgroundedAt: 0,
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -170,6 +174,28 @@
     groupSheetClose: $('groupSheetClose'),
     groupNameInput: $('groupNameInput'),
     groupCreateBtn: $('groupCreateBtn'),
+    privacyPage: $('privacyPage'),
+    privacyBack: $('privacyBack'),
+    privacyBody: $('privacyBody'),
+    privacyImportEntries: $('privacyImportEntries'),
+    lockSwitch: $('lockSwitch'),
+    lockHint: $('lockHint'),
+    changeLockPinBtn: $('changeLockPinBtn'),
+    exportBackupBtn: $('exportBackupBtn'),
+    importBackupBtn: $('importBackupBtn'),
+    disguiseChips: $('disguiseChips'),
+    lockOverlay: $('lockOverlay'),
+    lockDots: $('lockDots'),
+    lockError: $('lockError'),
+    lockPad: $('lockPad'),
+    lockUnlockBtn: $('lockUnlockBtn'),
+    pinBackdrop: $('pinBackdrop'),
+    pinSheet: $('pinSheet'),
+    pinTitle: $('pinTitle'),
+    pinInput: $('pinInput'),
+    pinInput2: $('pinInput2'),
+    pinCancel: $('pinCancel'),
+    pinOk: $('pinOk'),
     devicePage: $('devicePage'),
     deviceBack: $('deviceBack'),
     deviceBody: $('deviceBody'),
@@ -2174,13 +2200,14 @@
   function showPicker(mode, initialTab) {
     state.pickerMode = mode || 'attach';
     var isFileOnly = state.pickerMode === 'import' || state.pickerMode === 'prompt' ||
-      state.pickerMode === 'font' || state.pickerMode === 'card';
+      state.pickerMode === 'font' || state.pickerMode === 'card' || state.pickerMode === 'backup';
     if (els.pickerTitle) {
       els.pickerTitle.textContent =
         state.pickerMode === 'import' ? '导入聊天记录'
         : state.pickerMode === 'prompt' ? '导入提示词'
         : state.pickerMode === 'font' ? '导入字体'
         : state.pickerMode === 'card' ? '导入角色卡'
+        : state.pickerMode === 'backup' ? '导入备份'
         : '添加附件';
     }
     var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
@@ -2456,6 +2483,11 @@
       cardHint.className = 'picker-warn';
       cardHint.textContent = '选择角色卡 .json 或内嵌角色卡的 .png（Tavern V1 / Character Card V2/V3）。';
       els.pickerBody.appendChild(cardHint);
+    } else if (state.pickerMode === 'backup') {
+      var backupHint = document.createElement('div');
+      backupHint.className = 'picker-warn';
+      backupHint.textContent = '选择本 App 导出的 yaoguang-backup-*.json 备份文件。';
+      els.pickerBody.appendChild(backupHint);
     }
 
     if (els.pickerBar) {
@@ -2514,6 +2546,7 @@
       var promptable = !item.dir && (ext === 'txt' || ext === 'md' || ext === 'markdown' || ext === 'json');
       var fontable = !item.dir && (ext === 'ttf' || ext === 'otf' || ext === 'woff2' || ext === 'woff');
       var cardable = !item.dir && (ext === 'json' || ext === 'png');
+      var backupable = !item.dir && ext === 'json';
       var supported = state.pickerMode === 'import'
         ? importable
         : state.pickerMode === 'prompt'
@@ -2522,7 +2555,9 @@
             ? fontable
             : state.pickerMode === 'card'
               ? cardable
-              : (item.isDoc || item.isImage);
+              : state.pickerMode === 'backup'
+                ? backupable
+                : (item.isDoc || item.isImage);
       var key = item.path;
       var selected = supported && (state.pickerPicked.doc[key] || state.pickerPicked.image[key]);
       var row = document.createElement('div');
@@ -2557,6 +2592,12 @@
           if (!supported) { showError('请选择 .json 或 .png 角色卡'); return; }
           closePicker();
           if (window.Android && window.Android.readCardFile) window.Android.readCardFile(key);
+          return;
+        }
+        if (state.pickerMode === 'backup') {
+          if (!supported) { showError('请选择 .json 备份文件'); return; }
+          closePicker();
+          importBackupFile(key);
           return;
         }
         if (state.pickerMode === 'prompt') {
@@ -5224,6 +5265,227 @@
     body.appendChild(warn);
   }
 
+  /* ---------------- 隐私 / 应用锁 / 备份 / 伪装 ---------------- */
+
+  function lockDotsHtml() {
+    var buffer = state.lockBuffer || '';
+    var dots = '';
+    for (var i = 0; i < Math.max(6, buffer.length); i++) {
+      dots += '<i class="' + (i < buffer.length ? 'on' : '') + '"></i>';
+    }
+    els.lockDots.innerHTML = dots;
+  }
+
+  function showLockOverlay() {
+    if (!els.lockOverlay) return;
+    state.lockBuffer = '';
+    lockDotsHtml();
+    els.lockError.textContent = '';
+    els.lockOverlay.hidden = false;
+  }
+
+  function hideLockOverlay() {
+    if (!els.lockOverlay) return;
+    els.lockOverlay.hidden = true;
+    state.lockBuffer = '';
+  }
+
+  function hasAppLock() {
+    try {
+      return !!(window.Android && window.Android.hasAppLockPin && window.Android.hasAppLockPin());
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function tryUnlock() {
+    var pin = state.lockBuffer || '';
+    if (!pin) { els.lockError.textContent = '请输入密码'; return; }
+    var ok = false;
+    try { ok = !!(window.Android && window.Android.verifyAppLockPin(pin)); } catch (e) { ok = false; }
+    if (ok) {
+      hideLockOverlay();
+      showToast('已解锁');
+    } else {
+      els.lockError.textContent = '密码不对';
+      els.lockOverlay.querySelector('.lock-card').classList.add('shake');
+      setTimeout(function () {
+        var card = els.lockOverlay.querySelector('.lock-card');
+        if (card) card.classList.remove('shake');
+      }, 360);
+      state.lockBuffer = '';
+      lockDotsHtml();
+    }
+  }
+
+  function openPinSheet(mode) {
+    state.pinMode = mode;
+    els.pinTitle.textContent = mode === 'verify' ? '输入当前密码' : '设置应用锁';
+    els.pinInput.value = '';
+    els.pinInput2.value = '';
+    els.pinInput2.hidden = mode === 'verify';
+    els.pinBackdrop.classList.add('open');
+    els.pinSheet.classList.add('open');
+    setTimeout(function () { els.pinInput.focus(); }, 200);
+  }
+
+  function closePinSheet() {
+    els.pinBackdrop.classList.remove('open');
+    els.pinSheet.classList.remove('open');
+  }
+
+  function submitPinSheet() {
+    var pin = (els.pinInput.value || '').trim();
+    if (!/^\d{4,8}$/.test(pin)) {
+      showError('请输入 4–8 位数字');
+      return;
+    }
+    if (state.pinMode === 'verify') {
+      var ok = false;
+      try { ok = !!(window.Android && window.Android.verifyAppLockPin(pin)); } catch (e) { ok = false; }
+      if (!ok) { showError('密码不对'); return; }
+      try { window.Android.clearAppLockPin(); } catch (e) { /* ignore */ }
+      closePinSheet();
+      renderPrivacyPage();
+      showToast('应用锁已关闭');
+      return;
+    }
+
+    var confirmPin = (els.pinInput2.value || '').trim();
+    if (pin !== confirmPin) {
+      showError('两次输入不一致');
+      return;
+    }
+    var set = false;
+    try { set = !!(window.Android && window.Android.setAppLockPin(pin)); } catch (e) { set = false; }
+    if (!set) { showError('设置失败'); return; }
+    closePinSheet();
+    renderPrivacyPage();
+    showToast('应用锁已开启');
+  }
+
+  function renderPrivacyPage() {
+    var locked = hasAppLock();
+    if (els.lockSwitch) els.lockSwitch.setAttribute('aria-checked', locked ? 'true' : 'false');
+    if (els.lockHint) {
+      els.lockHint.textContent = locked
+        ? '已开启。每次进入 App（或后台超过 2 分钟）需要输入密码。'
+        : '未开启。开启后每次进入 App 需要输入密码。';
+    }
+    if (els.disguiseChips) markChips(els.disguiseChips, 'disguise', state.settings.disguise || 'normal');
+  }
+
+  function backupPayload() {
+    var settings = {};
+    var skip = { apiKey: true };
+    Object.keys(state.settings).forEach(function (key) {
+      if (skip[key]) return;
+      settings[key] = state.settings[key];
+    });
+    return {
+      format: 'yaoguang-backup',
+      version: 1,
+      exportedAt: Date.now(),
+      sessions: state.sessions.filter(function (session) { return !session.private; }),
+      groups: state.groups,
+      cards: state.cards,
+      settings: settings
+    };
+  }
+
+  function exportBackup() {
+    if (!(window.Android && window.Android.exportBackup)) {
+      showError('当前环境不支持导出');
+      return;
+    }
+    state.sessions = state.sessions.filter(function (session) { return !session.private; });
+    try {
+      window.Android.exportBackup(JSON.stringify(backupPayload()));
+      showToast('正在导出备份…');
+    } catch (e) {
+      showError('导出失败：' + ((e && e.message) || '未知错误'));
+    }
+  }
+
+  window.__onBackupExported = function (path) {
+    showToast('已导出到：' + path);
+  };
+
+  window.__onBackupError = function (message) {
+    showError(message || '备份操作失败');
+  };
+
+  function importBackupFile(path) {
+    if (!(window.Android && window.Android.readBackupFile)) {
+      showError('当前环境不支持导入备份');
+      return;
+    }
+    showToast('正在读取备份…');
+    try { window.Android.readBackupFile(path); } catch (e) {
+      showError('读取失败');
+    }
+  }
+
+  window.__onBackupText = function (text) {
+    try {
+      var data = JSON.parse(text || '{}');
+      if (!data || data.format !== 'yaoguang-backup') {
+        showError('不是有效的备份文件');
+        return;
+      }
+      var addedSessions = 0;
+      var existingSessionIds = {};
+      state.sessions.forEach(function (session) { existingSessionIds[session.id] = true; });
+      (data.sessions || []).forEach(function (session) {
+        if (!session || !session.id || existingSessionIds[session.id]) return;
+        state.sessions.push(session);
+        addedSessions++;
+      });
+
+      var addedGroups = 0;
+      var existingGroupIds = {};
+      state.groups.forEach(function (group) { existingGroupIds[group.id] = true; });
+      (data.groups || []).forEach(function (group) {
+        if (!group || !group.id || existingGroupIds[group.id]) return;
+        state.groups.push(group);
+        addedGroups++;
+      });
+
+      var addedCards = 0;
+      var existingCardIds = {};
+      state.cards.forEach(function (card) { existingCardIds[card.id] = true; });
+      (data.cards || []).forEach(function (card) {
+        if (!card || !card.id || existingCardIds[card.id]) return;
+        state.cards.push(card);
+        addedCards++;
+      });
+
+      if (data.settings && typeof data.settings === 'object') {
+        var keepApiKey = state.settings.apiKey;
+        Object.keys(data.settings).forEach(function (key) {
+          if (key === 'apiKey') return;
+          state.settings[key] = data.settings[key];
+        });
+        state.settings.apiKey = keepApiKey;
+        saveSettings();
+        applyTheme();
+        applyFont();
+        applyAccent();
+        applyFontSize();
+      }
+
+      persistSessions();
+      persistGroups();
+      persistCards();
+      renderSessionList();
+      renderCurrent();
+      syncSettingUI();
+      showToast('导入完成：' + addedSessions + ' 个会话 / ' + addedGroups + ' 个分组 / ' + addedCards + ' 张角色卡');
+    } catch (e) {
+      showError('备份解析失败');
+    }
+  };
+
   /* ---------------- 设置中心：子页面栈 ---------------- */
 
   var subPageStack = [];
@@ -5237,6 +5499,7 @@
     page.classList.add('open');
     if (pageId === 'characterPage') renderCharacterPage();
     if (pageId === 'devicePage') { refreshShellStatus(); renderDevicePage(); }
+    if (pageId === 'privacyPage') renderPrivacyPage();
   }
 
   function closeSubPageTop() {
@@ -5266,6 +5529,11 @@
       if (group && body) body.appendChild(group);
     });
 
+    if (els.privacyImportEntries) {
+      if (els.shareEntry) els.privacyImportEntries.appendChild(els.shareEntry);
+      if (els.importEntry) els.privacyImportEntries.appendChild(els.importEntry);
+    }
+
     Array.prototype.forEach.call(document.querySelectorAll('.settings-entry[data-subpage]'), function (btn) {
       btn.addEventListener('click', function () { openSubPage(btn.dataset.subpage); });
     });
@@ -5276,7 +5544,8 @@
       ['chatBack', 'chatPage'],
       ['promptBack', 'promptPage'],
       ['characterBack', 'characterPage'],
-      ['deviceBack', 'devicePage']
+      ['deviceBack', 'devicePage'],
+      ['privacyBack', 'privacyPage']
     ].forEach(function (pair) {
       var back = document.getElementById(pair[0]);
       var page = document.getElementById(pair[1]);
@@ -5575,6 +5844,58 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  /* 应用锁 */
+  if (els.lockPad) {
+    els.lockPad.addEventListener('click', function (event) {
+      var target = event.target.closest ? event.target.closest('.lock-key') : null;
+      if (!target) return;
+      var key = target.dataset.key;
+      if (key === 'del') state.lockBuffer = (state.lockBuffer || '').slice(0, -1);
+      else if (key === 'clear') state.lockBuffer = '';
+      else if (/^\d$/.test(key) && (state.lockBuffer || '').length < 8) state.lockBuffer = (state.lockBuffer || '') + key;
+      els.lockError.textContent = '';
+      lockDotsHtml();
+    });
+  }
+  if (els.lockUnlockBtn) els.lockUnlockBtn.addEventListener('click', tryUnlock);
+  if (els.lockSwitch) {
+    els.lockSwitch.addEventListener('click', function () {
+      if (hasAppLock()) openPinSheet('verify');
+      else openPinSheet('setup');
+    });
+  }
+  if (els.changeLockPinBtn) els.changeLockPinBtn.addEventListener('click', function () { openPinSheet('setup'); });
+  if (els.pinCancel) els.pinCancel.addEventListener('click', closePinSheet);
+  if (els.pinBackdrop) els.pinBackdrop.addEventListener('click', closePinSheet);
+  if (els.pinOk) els.pinOk.addEventListener('click', submitPinSheet);
+
+  /* 备份 */
+  if (els.exportBackupBtn) els.exportBackupBtn.addEventListener('click', exportBackup);
+  if (els.importBackupBtn) {
+    els.importBackupBtn.addEventListener('click', function () {
+      state.pickerMode = 'backup';
+      if (window.Android && window.Android.listDir) showPicker('backup');
+      else showError('当前环境不支持导入备份');
+    });
+  }
+
+  /* 伪装 */
+  if (els.disguiseChips) {
+    Array.prototype.forEach.call(els.disguiseChips.querySelectorAll('.chip'), function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.dataset.disguise || 'normal';
+        state.settings.disguise = mode;
+        saveSettings();
+        try {
+          if (window.Android && window.Android.setDisguise) window.Android.setDisguise(mode);
+        } catch (e) { /* ignore */ }
+        renderPrivacyPage();
+        var labels = { normal: '正常', calculator: '计算器', browser: '浏览器', video: '视频播放器' };
+        showToast('桌面外观已切换为「' + (labels[mode] || '正常') + '」，部分桌面需稍等刷新');
+      });
+    });
+  }
+
   if (els.cameraClose) els.cameraClose.addEventListener('click', closeCamera);
   if (els.cameraShutter) els.cameraShutter.addEventListener('click', capturePhoto);
   if (els.cameraSystem) els.cameraSystem.addEventListener('click', function () {
@@ -5848,12 +6169,25 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.9.0';
+  var APP_VERSION = '2.0.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
   updateCharacterEntry();
   refreshShellStatus();
+  renderPrivacyPage();
+  if (hasAppLock()) showLockOverlay();
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      state.backgroundedAt = Date.now();
+      return;
+    }
+    if (state.backgroundedAt && Date.now() - state.backgroundedAt > 120000 && hasAppLock()) {
+      showLockOverlay();
+    }
+    state.backgroundedAt = 0;
+  });
   setupDrawerGesture();
   setupPageSwipe(els.settingsPage, function () { closeSettings(true); });
   setupPageSwipe(els.aboutPage, function () { closeAbout(); });
@@ -5864,6 +6198,11 @@
   applyFont();
   applyAccent();
   applyFontSize();
+  try {
+    if (window.Android && window.Android.setDisguise) {
+      window.Android.setDisguise(state.settings.disguise || 'normal');
+    }
+  } catch (e) { /* ignore */ }
   autosize();
   updateSendButton();
   hideError();

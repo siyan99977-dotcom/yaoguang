@@ -19,6 +19,11 @@ object AppIcon {
 
     private const val DAY_ALIAS = "com.siyan.shenyu.yaoguang.DayIcon"
     private const val NIGHT_ALIAS = "com.siyan.shenyu.yaoguang.NightIcon"
+    private const val CALC_ALIAS = "com.siyan.shenyu.yaoguang.DisguiseCalculator"
+    private const val BROWSER_ALIAS = "com.siyan.shenyu.yaoguang.DisguiseBrowser"
+    private const val VIDEO_ALIAS = "com.siyan.shenyu.yaoguang.DisguiseVideo"
+    const val PREFS = "yaoguang_chrome"
+    const val KEY_DISGUISE = "disguise_mode"
     private const val ALARM_REQUEST = 1001
     private const val DAY_START = 6
     private const val DAY_END = 18
@@ -30,6 +35,25 @@ object AppIcon {
 
     fun apply(context: Context) {
         val pm = context.packageManager
+        val disguise = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_DISGUISE, "normal") ?: "normal"
+
+        val calc = ComponentName(context.packageName, CALC_ALIAS)
+        val browser = ComponentName(context.packageName, BROWSER_ALIAS)
+        val video = ComponentName(context.packageName, VIDEO_ALIAS)
+
+        if (disguise != "normal") {
+            setEnabled(pm, ComponentName(context.packageName, DAY_ALIAS), false)
+            setEnabled(pm, ComponentName(context.packageName, NIGHT_ALIAS), false)
+            setEnabled(pm, calc, disguise == "calculator")
+            setEnabled(pm, browser, disguise == "browser")
+            setEnabled(pm, video, disguise == "video")
+            return
+        }
+
+        setEnabled(pm, calc, false)
+        setEnabled(pm, browser, false)
+        setEnabled(pm, video, false)
         val wantDay = isDayNow()
         setEnabled(pm, ComponentName(context.packageName, DAY_ALIAS), wantDay)
         setEnabled(pm, ComponentName(context.packageName, NIGHT_ALIAS), !wantDay)

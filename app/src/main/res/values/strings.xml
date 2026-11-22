@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">神羽·瑶光</string>
     <string name="app_subtitle">北斗第七星 · ALKAID</string>
+    <string name="disguise_calculator">计算器</string>
+    <string name="disguise_browser">浏览器</string>
+    <string name="disguise_video">视频播放器</string>
 </resources>

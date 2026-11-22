@@ -67,6 +67,46 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 伪装入口：图标/名称变化，包名不变 -->
+        <activity-alias
+            android:name=".DisguiseCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_disguise_calc"
+            android:label="@string/disguise_calculator"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DisguiseBrowser"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_disguise_browser"
+            android:label="@string/disguise_browser"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DisguiseVideo"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_disguise_video"
+            android:label="@string/disguise_video"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -228,6 +228,44 @@
   </button>
 </div>
 
+<!-- 应用锁 -->
+<div class="lock-overlay" id="lockOverlay" hidden>
+  <div class="lock-card">
+    <div class="lock-logo">瑶光</div>
+    <div class="lock-title" id="lockTitle">应用已锁定</div>
+    <div class="lock-dots" id="lockDots"></div>
+    <div class="lock-error" id="lockError"></div>
+    <div class="lock-pad" id="lockPad">
+      <button class="lock-key" data-key="1">1</button>
+      <button class="lock-key" data-key="2">2</button>
+      <button class="lock-key" data-key="3">3</button>
+      <button class="lock-key" data-key="4">4</button>
+      <button class="lock-key" data-key="5">5</button>
+      <button class="lock-key" data-key="6">6</button>
+      <button class="lock-key" data-key="7">7</button>
+      <button class="lock-key" data-key="8">8</button>
+      <button class="lock-key" data-key="9">9</button>
+      <button class="lock-key ghost" data-key="clear">清空</button>
+      <button class="lock-key" data-key="0">0</button>
+      <button class="lock-key ghost" data-key="del">⌫</button>
+    </div>
+    <button class="lock-unlock" id="lockUnlockBtn">解锁</button>
+  </div>
+</div>
+
+<!-- PIN 设置 -->
+<div class="backdrop" id="pinBackdrop"></div>
+<div class="sheet sheet-sm" id="pinSheet" role="dialog" aria-label="应用锁密码">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title" id="pinTitle">设置应用锁</div>
+  <input class="sheet-input" id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 位数字">
+  <input class="sheet-input" id="pinInput2" type="password" inputmode="numeric" maxlength="8" placeholder="再输入一次">
+  <div class="pin-actions">
+    <button class="mini-btn" id="pinCancel">取消</button>
+    <button class="mini-btn" id="pinOk">确定</button>
+  </div>
+</div>
+
 <!-- 相机取景 -->
 <div class="camera-overlay" id="cameraOverlay" hidden>
   <video id="cameraVideo" autoplay playsinline muted></video>
@@ -297,6 +335,10 @@
     </button>
     <button class="settings-entry" data-subpage="promptPage">
       <span class="settings-entry-main"><span class="settings-entry-title">提示词</span><span class="settings-entry-sub">自定义提示词与一键导入</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="privacyPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">隐私</span><span class="settings-entry-sub">应用锁、导入导出、伪装外观</span></span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="settings-entry" data-subpage="devicePage">
@@ -503,6 +545,48 @@
   <div class="page-body" id="characterBody"></div>
 </section>
 
+<!-- 隐私（整页） -->
+<section class="page page-sub" id="privacyPage" aria-label="隐私">
+  <header class="page-head">
+    <button class="icon-btn" id="privacyBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">隐私</h2>
+  </header>
+  <div class="page-body" id="privacyBody">
+    <div class="field row-field">
+      <div>
+        <div class="field-label">应用锁</div>
+        <div class="field-hint" id="lockHint">未开启。开启后每次进入 App 需要输入密码。</div>
+      </div>
+      <button class="switch" id="lockSwitch" role="switch" aria-checked="false"><span></span></button>
+    </div>
+
+    <button class="about-entry" id="changeLockPinBtn">
+      <span>修改应用锁密码</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="settings-section-title">数据</div>
+    <button class="about-entry" id="exportBackupBtn">
+      <span>导出全部对话（备份文件）</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="about-entry" id="importBackupBtn">
+      <span>导入备份文件</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <div id="privacyImportEntries"></div>
+
+    <div class="settings-section-title">伪装外观</div>
+    <div class="field-hint">只改桌面图标和名称，包名不变，数据不受影响。部分桌面需要几秒或重启桌面后刷新。</div>
+    <div class="chips" id="disguiseChips" style="margin-top:10px">
+      <button class="chip" data-disguise="normal">正常</button>
+      <button class="chip" data-disguise="calculator">计算器</button>
+      <button class="chip" data-disguise="browser">浏览器</button>
+      <button class="chip" data-disguise="video">视频播放器</button>
+    </div>
+  </div>
+</section>
+
 <!-- 设备命令（整页） -->
 <section class="page page-sub" id="devicePage" aria-label="设备命令">
   <header class="page-head">
@@ -562,7 +646,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.9.0</div>
+      <div class="about-version" id="aboutVersion">v2.0.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 

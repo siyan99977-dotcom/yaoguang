@@ -70,6 +70,7 @@ import java.io.FileInputStream
 import java.io.InputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.util.Locale
@@ -822,6 +823,102 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun hasAppLockPin(): Boolean = lockPrefs().contains("lock_pin")
+
+        @JavascriptInterface
+        fun setAppLockPin(pin: String): Boolean {
+            if (!Regex("^\\d{4,8}$").matches(pin)) return false
+            lockPrefs().edit().putString("lock_pin", pinHash(pin)).apply()
+            return true
+        }
+
+        @JavascriptInterface
+        fun clearAppLockPin() {
+            lockPrefs().edit().remove("lock_pin").apply()
+        }
+
+        @JavascriptInterface
+        fun verifyAppLockPin(pin: String): Boolean {
+            val saved = lockPrefs().getString("lock_pin", null) ?: return false
+            return saved == pinHash(pin)
+        }
+
+        @JavascriptInterface
+        fun exportBackup(json: String) {
+            Thread {
+                try {
+                    val name = "yaoguang-backup-" + System.currentTimeMillis() + ".json"
+                    var dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "神羽瑶光"
+                    )
+                    if (!dir.exists()) dir.mkdirs()
+                    if (!dir.canWrite()) {
+                        dir = File(getExternalFilesDir(null), "backup")
+                        if (!dir.exists()) dir.mkdirs()
+                    }
+                    val target = File(dir, name)
+                    target.writeText(json)
+                    webView.post {
+                        callJs(
+                            "window.__onBackupExported && window.__onBackupExported(" +
+                                JSONObject.quote(target.absolutePath) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onBackupError && window.__onBackupError(" +
+                                JSONObject.quote(e.message ?: "导出失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun readBackupFile(path: String) {
+            Thread {
+                try {
+                    val raw = if (path.startsWith("file://")) Uri.parse(path).path ?: path else path
+                    val file = File(raw)
+                    if (!file.exists()) throw IllegalStateException("备份文件不存在")
+                    if (file.length() > 50L * 1024 * 1024) throw IllegalStateException("备份文件超过 50MB")
+                    val text = file.readText()
+                    webView.post {
+                        callJs(
+                            "window.__onBackupText && window.__onBackupText(" +
+                                JSONObject.quote(text) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onBackupError && window.__onBackupError(" +
+                                JSONObject.quote(e.message ?: "读取备份失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun setDisguise(mode: String) {
+            val safe = when (mode) {
+                "calculator", "browser", "video" -> mode
+                else -> "normal"
+            }
+            getSharedPreferences(AppIcon.PREFS, MODE_PRIVATE)
+                .edit()
+                .putString(AppIcon.KEY_DISGUISE, safe)
+                .apply()
+            runOnUiThread {
+                AppIcon.apply(this@MainActivity)
+                callJs("window.__onDisguiseApplied && window.__onDisguiseApplied(" + JSONObject.quote(safe) + ")")
+            }
+        }
+
+        @JavascriptInterface
         fun shellStatus(): String = shellStatusJson()
 
         @JavascriptInterface
@@ -1366,6 +1463,14 @@ class MainActivity : ComponentActivity() {
             .put("provider", location.provider ?: "")
             .put("time", location.time)
         callJs("window.__onLocation && window.__onLocation(${JSONObject.quote(payload.toString())})")
+    }
+
+    private fun lockPrefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
+
+    private fun pinHash(pin: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        return digest.digest(("yaoguang-lock|$pin").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     private fun detectSu(): String? {
