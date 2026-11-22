@@ -24,6 +24,7 @@
     fontSize: 'standard',
     accent: 'blue',
     disguise: 'normal',
+    memoryEnabled: true,
     activeCardId: '',
     deviceCmd: false,
     deviceMode: 'auto',
@@ -57,6 +58,7 @@
     models: loadModelsCache(),
     modelStatus: loadModelStatus(),
     cards: loadCards(),
+    memories: loadMemories(),
     groups: loadGroups(),
     groupCollapse: loadGroupCollapse(),
     shellStatus: {},
@@ -187,6 +189,10 @@
     onboardSkip: $('onboardSkip'),
     permList: $('permList'),
     resetSettingsBtn: $('resetSettingsBtn'),
+    memoryPage: $('memoryPage'),
+    memoryBack: $('memoryBack'),
+    memoryBody: $('memoryBody'),
+    memoryEntrySub: $('memoryEntrySub'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -314,6 +320,15 @@
       return map && typeof map === 'object' ? map : {};
     } catch (e) {
       return {};
+    }
+  }
+
+  function loadMemories() {
+    try {
+      var list = JSON.parse(localStorage.getItem('yg.memories') || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
     }
   }
 
@@ -990,8 +1005,16 @@
     '8. 模型：设置里可拉取模型列表，并逐个检测可用性；也可手填自定义模型名。',
     '9. 数据：可导入官方导出的聊天记录 ZIP，或粘贴 chat.deepseek.com 分享链接导入单个对话；有网络诊断页、消息本地朗读（系统 TTS）。',
     '10. 设备：可调用相机拍摄照片、获取 GPS 定位（需要系统授权）；可通过设备命令以 Root/Shizuku 读取或修改系统（需用户确认）。',
+    '11. 记忆库：用户的重要信息可以长期保存；记忆会在之后的对话里以 system 提示自动注入，新对话也能延续。',
     '设置入口：外观与字体 / 模型与 API / 对话选项 / 提示词 / 角色卡 / 网络诊断 / 导入 / 关于。',
     '回答用户关于本 App 的问题时依据以上信息；不确定时如实说「这个版本没有」。不主动提开发者身份或项目背景，除非用户直接询问。'
+  ].join('\n');
+
+  var MEMORY_PROTOCOL = [
+    '【记忆库】',
+    '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定）时，用 ```memory 代码块写入记忆。',
+    '每行一条，尽量简短具体；不要记录密码、密钥、验证码、身份证号等敏感信息；已有记忆不要重复写入。',
+    '记忆会在之后（包括新对话）自动注入，你不需要在回复里重复背诵它们。'
   ].join('\n');
 
   var SENSOR_PROTOCOL = [
@@ -1017,6 +1040,12 @@
 
     parts.push(APP_SELF_CONTEXT);
     parts.push(SENSOR_PROTOCOL);
+
+    if (state.settings.memoryEnabled) {
+      parts.push(MEMORY_PROTOCOL);
+      var memoryBlock = buildMemoryBlock();
+      if (memoryBlock) parts.push(memoryBlock);
+    }
     if (state.settings.deviceCmd) parts.push(DEVICE_PROTOCOL);
 
     if (session && session.private) {
@@ -1310,6 +1339,10 @@
         if (i < lines.length) i++;
         if (lang === 'device-sh' || lang === 'devicesh' || lang === 'sh-device') {
           frag.appendChild(buildDeviceCommandCard(buf.join('\n').trim()));
+          continue;
+        }
+        if (lang === 'memory' || lang === 'memories') {
+          frag.appendChild(buildMemoryCard(buf.join('\n')));
           continue;
         }
         if (lang === 'device-camera' || lang === 'camera') {
@@ -5445,6 +5478,222 @@
     showToast('设置完成，开始使用吧');
   }
 
+  /* ---------------- 记忆库 ---------------- */
+
+  var MAX_MEMORIES = 200;
+
+  function persistMemories() {
+    try {
+      localStorage.setItem('yg.memories', JSON.stringify(state.memories));
+    } catch (e) {
+      showError('记忆库保存失败（本地空间不足）');
+    }
+  }
+
+  function updateMemoryEntry() {
+    if (!els.memoryEntrySub) return;
+    var count = state.memories.length;
+    if (!state.settings.memoryEnabled) {
+      els.memoryEntrySub.textContent = '已关闭 · 共 ' + count + ' 条记忆';
+    } else {
+      els.memoryEntrySub.textContent = count ? ('已启用 · ' + count + ' 条记忆') : '已启用 · 暂无记忆';
+    }
+  }
+
+  function normalizeMemoryText(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function addMemory(text, source) {
+    var value = normalizeMemoryText(text);
+    if (!value) return false;
+    if (value.length > 300) value = value.slice(0, 300) + '…';
+    var exists = state.memories.some(function (item) {
+      return normalizeMemoryText(item.text) === value;
+    });
+    if (exists) return false;
+
+    state.memories.unshift({
+      id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      text: value,
+      source: source || 'user',
+      createdAt: Date.now()
+    });
+    if (state.memories.length > MAX_MEMORIES) state.memories = state.memories.slice(0, MAX_MEMORIES);
+    persistMemories();
+    updateMemoryEntry();
+    return true;
+  }
+
+  function buildMemoryBlock() {
+    if (!state.memories.length) return '';
+    var lines = [];
+    var total = 0;
+    for (var i = 0; i < state.memories.length && i < 120; i++) {
+      var text = state.memories[i].text;
+      if (!text) continue;
+      if (total + text.length > 4000) break;
+      lines.push('- ' + text);
+      total += text.length;
+    }
+    if (!lines.length) return '';
+    return '【记忆库 · 用户允许长期记住的信息】\n' + lines.join('\n');
+  }
+
+  function buildMemoryCard(code) {
+    var lines = String(code || '').split('\n')
+      .map(function (line) {
+        return line.replace(/^\s*[-*•\d.、]+\s*/, '').trim();
+      })
+      .filter(function (line) { return line.length > 0; });
+
+    var added = 0;
+    lines.forEach(function (line) {
+      if (addMemory(line, 'ai')) added++;
+    });
+
+    var wrap = document.createElement('div');
+    wrap.className = 'device-cmd';
+
+    var head = document.createElement('div');
+    head.className = 'device-head';
+    var title = document.createElement('span');
+    title.textContent = '记忆库';
+    var badge = document.createElement('span');
+    badge.className = 'risk-badge';
+    badge.textContent = added ? ('新增 ' + added + ' 条') : '已存在';
+    head.appendChild(title);
+    head.appendChild(badge);
+
+    var body = document.createElement('pre');
+    body.className = 'device-code';
+    body.textContent = lines.join('\n');
+
+    wrap.appendChild(head);
+    wrap.appendChild(body);
+    return wrap;
+  }
+
+  function renderMemoryPage() {
+    var body = els.memoryBody;
+    if (!body) return;
+    body.innerHTML = '';
+
+    var switchField = document.createElement('div');
+    switchField.className = 'field row-field';
+    var switchMain = document.createElement('div');
+    var label = document.createElement('div');
+    label.className = 'field-label';
+    label.textContent = '启用记忆库';
+    var hint = document.createElement('div');
+    hint.className = 'field-hint';
+    hint.textContent = '开启后记忆会注入每次对话的 system 提示；关闭后不再注入。';
+    switchMain.appendChild(label);
+    switchMain.appendChild(hint);
+
+    var sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'switch';
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', state.settings.memoryEnabled ? 'true' : 'false');
+    sw.innerHTML = '<span></span>';
+    sw.addEventListener('click', function () {
+      state.settings.memoryEnabled = !state.settings.memoryEnabled;
+      saveSettings();
+      renderMemoryPage();
+      updateMemoryEntry();
+    });
+    switchField.appendChild(switchMain);
+    switchField.appendChild(sw);
+    body.appendChild(switchField);
+
+    var addRow = document.createElement('div');
+    addRow.className = 'memory-add';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = '手动添加一条记忆，例如：用户称呼我为老板';
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'mini-btn';
+    addBtn.textContent = '添加';
+    var submit = function () {
+      var value = input.value.trim();
+      if (!value) return;
+      if (addMemory(value, 'user')) {
+        input.value = '';
+        renderMemoryPage();
+        showToast('已添加记忆');
+      } else {
+        showError('这条记忆已存在');
+      }
+    };
+    addBtn.addEventListener('click', submit);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); submit(); }
+    });
+    addRow.appendChild(input);
+    addRow.appendChild(addBtn);
+    body.appendChild(addRow);
+
+    if (!state.memories.length) {
+      var empty = document.createElement('div');
+      empty.className = 'memory-empty';
+      empty.textContent = '还没有记忆。AI 会在聊到重要信息时自动写入，你也可以在上面手动添加。';
+      body.appendChild(empty);
+      return;
+    }
+
+    var list = document.createElement('div');
+    list.className = 'memory-list';
+    state.memories.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'memory-item';
+
+      var main = document.createElement('div');
+      main.className = 'memory-text';
+      main.textContent = item.text;
+      var meta = document.createElement('div');
+      meta.className = 'memory-meta';
+      meta.textContent = (item.source === 'ai' ? 'AI 记录' : '手动添加') + ' · ' + relativeTime(item.createdAt);
+      main.appendChild(meta);
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'memory-del';
+      del.setAttribute('aria-label', '删除记忆');
+      del.textContent = '×';
+      del.addEventListener('click', function () {
+        state.memories = state.memories.filter(function (m) { return m.id !== item.id; });
+        persistMemories();
+        renderMemoryPage();
+        updateMemoryEntry();
+      });
+
+      row.appendChild(main);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+
+    var actions = document.createElement('div');
+    actions.className = 'memory-actions';
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'mini-btn';
+    clear.textContent = '清空全部记忆';
+    clear.addEventListener('click', function () {
+      showAskSheet('清空记忆库', '将删除全部 ' + state.memories.length + ' 条记忆，且无法恢复。', '确认清空', function () {
+        state.memories = [];
+        persistMemories();
+        renderMemoryPage();
+        updateMemoryEntry();
+        showToast('记忆库已清空');
+      });
+    });
+    actions.appendChild(clear);
+    body.appendChild(actions);
+  }
+
   /* ---------------- 隐私 / 应用锁 / 备份 / 伪装 ---------------- */
 
   function lockDotsHtml() {
@@ -5570,6 +5819,7 @@
       sessions: state.sessions.filter(function (session) { return !session.private; }),
       groups: state.groups,
       cards: state.cards,
+      memories: state.memories,
       settings: settings
     };
   }
@@ -5632,6 +5882,20 @@
         addedGroups++;
       });
 
+      var addedMemories = 0;
+      var existingMemoryTexts = {};
+      state.memories.forEach(function (item) { existingMemoryTexts[normalizeMemoryText(item.text)] = true; });
+      (data.memories || []).forEach(function (item) {
+        if (!item || !item.text) return;
+        var key = normalizeMemoryText(item.text);
+        if (!key || existingMemoryTexts[key]) return;
+        existingMemoryTexts[key] = true;
+        state.memories.push(item);
+        addedMemories++;
+      });
+      persistMemories();
+      updateMemoryEntry();
+
       var addedCards = 0;
       var existingCardIds = {};
       state.cards.forEach(function (card) { existingCardIds[card.id] = true; });
@@ -5661,7 +5925,7 @@
       renderSessionList();
       renderCurrent();
       syncSettingUI();
-      showToast('导入完成：' + addedSessions + ' 个会话 / ' + addedGroups + ' 个分组 / ' + addedCards + ' 张角色卡');
+      showToast('导入完成：' + addedSessions + ' 会话 / ' + addedGroups + ' 分组 / ' + addedCards + ' 角色卡 / ' + addedMemories + ' 条记忆');
     } catch (e) {
       showError('备份解析失败');
     }
@@ -5681,6 +5945,7 @@
     if (pageId === 'characterPage') renderCharacterPage();
     if (pageId === 'devicePage') { refreshShellStatus(); renderDevicePage(); }
     if (pageId === 'privacyPage') renderPrivacyPage();
+    if (pageId === 'memoryPage') renderMemoryPage();
   }
 
   function closeSubPageTop() {
@@ -5726,7 +5991,8 @@
       ['promptBack', 'promptPage'],
       ['characterBack', 'characterPage'],
       ['deviceBack', 'devicePage'],
-      ['privacyBack', 'privacyPage']
+      ['privacyBack', 'privacyPage'],
+      ['memoryBack', 'memoryPage']
     ].forEach(function (pair) {
       var back = document.getElementById(pair[0]);
       var page = document.getElementById(pair[1]);
@@ -6378,11 +6644,12 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.1.3';
+  var APP_VERSION = '2.2.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
   updateCharacterEntry();
+  updateMemoryEntry();
   refreshShellStatus();
   renderPrivacyPage();
   var onboarded = true;

@@ -3433,3 +3433,71 @@ html[data-theme="dark"][data-accent="pink"] {
   cursor: pointer;
 }
 .perm-btn.granted { color: var(--brand-text); border-color: var(--ghost-border); }
+
+/* ---------- 记忆库 ---------- */
+
+.memory-add {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.memory-add input {
+  flex: 1;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--inline-code);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.memory-list { display: flex; flex-direction: column; gap: 8px; }
+
+.memory-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: transparent;
+}
+
+.memory-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.memory-meta {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.memory-del {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.memory-empty {
+  padding: 30px 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+
+.memory-actions { display: flex; gap: 8px; margin: 16px 0; }
+.memory-actions .mini-btn { height: 34px; padding: 0 16px; font-size: 12px; }
