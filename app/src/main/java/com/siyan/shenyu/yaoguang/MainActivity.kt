@@ -12,9 +12,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -50,6 +52,9 @@ import okio.BufferedSink
 import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
@@ -237,6 +242,11 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        callJs("window.__onAppResume && window.__onAppResume()")
+    }
+
     override fun onDestroy() {
         streamCall?.cancel()
         if (::webView.isInitialized) {
@@ -336,6 +346,94 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun hasAllFilesAccess(): Boolean = checkAllFilesAccess()
+
+        @JavascriptInterface
+        fun requestAllFilesAccess() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:$packageName"),
+                            )
+                        )
+                    } catch (e: Exception) {
+                        runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                    }
+                } else {
+                    mediaPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun workspacePath(): String = workspaceDir().absolutePath
+
+        /** 图库分页：offset / limit */
+        @JavascriptInterface
+        fun listImages(offset: Int, limit: Int) {
+            Thread {
+                try {
+                    val items = queryImages(offset, limit)
+                    val result = JSONObject()
+                        .put("items", items)
+                        .put("hasMore", items.length() >= limit)
+                    webView.post {
+                        callJs(
+                            "window.__onImagesPage && window.__onImagesPage($offset," +
+                                JSONObject.quote(result.toString()) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onImagesPage && window.__onImagesPage($offset," +
+                                JSONObject.quote("{\"items\":[],\"hasMore\":false}") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        /** 浏览目录（空路径 = 工作区） */
+        @JavascriptInterface
+        fun listDir(path: String) {
+            Thread {
+                try {
+                    val dir = if (path.isBlank()) workspaceDir() else File(path)
+                    val result = JSONObject()
+                        .put("path", dir.absolutePath)
+                        .put("parent", dir.parent ?: "")
+                        .put("workspace", workspaceDir().absolutePath)
+                        .put("hasAccess", checkAllFilesAccess())
+                    val items = JSONArray()
+                    runCatching {
+                        dir.listFiles()
+                            ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+                            ?.take(400)
+                            ?.forEach { items.put(fileEntry(it)) }
+                    }
+                    result.put("items", items)
+                    webView.post {
+                        callJs(
+                            "window.__onDirList && window.__onDirList(" +
+                                JSONObject.quote(result.toString()) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onDirList && window.__onDirList(" +
+                                JSONObject.quote("{\"path\":\"\",\"items\":[]}") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun hasMediaPermission(): Boolean {
             return ContextCompat.checkSelfPermission(
                 this@MainActivity,
@@ -353,7 +451,7 @@ class MainActivity : ComponentActivity() {
         fun listMedia(kind: String) {
             Thread {
                 try {
-                    val items = if (kind == "image") queryImages(60) else queryDocuments(60)
+                    val items = if (kind == "image") queryImages(0, 60) else queryDocuments(60)
                     webView.post {
                         callJs(
                             "window.__onMediaList && window.__onMediaList(" +
@@ -421,7 +519,7 @@ class MainActivity : ComponentActivity() {
                         override fun contentType() = mime.toMediaTypeOrNull()
                         override fun contentLength(): Long = if (size > 0) size else -1L
                         override fun writeTo(sink: BufferedSink) {
-                            val input = contentResolver.openInputStream(Uri.parse(uriString))
+                            val input = openStream(uriString)
                                 ?: throw IllegalStateException("无法读取文件")
                             input.use { sink.writeAll(it.source()) }
                         }
@@ -572,7 +670,55 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
 
-    private fun queryImages(limit: Int): JSONArray {
+    private fun workspaceDir(): File {
+        // 有「所有文件访问」权限时用公开目录 /sdcard/神羽瑶光；
+        // 没有权限时退回 App 专属目录（同样可读写，但文件管理器里较难找）
+        val public = File(Environment.getExternalStorageDirectory(), "神羽瑶光")
+        if (public.exists() || runCatching { public.mkdirs() }.getOrDefault(false)) return public
+        val fallback = File(getExternalFilesDir(null), "workspace")
+        if (!fallback.exists()) fallback.mkdirs()
+        return fallback
+    }
+
+    private fun checkAllFilesAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+    private fun openStream(value: String): InputStream? {
+        return if (value.startsWith("content://")) {
+            contentResolver.openInputStream(Uri.parse(value))
+        } else {
+            val path = if (value.startsWith("file://")) Uri.parse(value).path else value
+            if (path.isNullOrBlank()) null else FileInputStream(File(path))
+        }
+    }
+
+    private val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
+    private val docExts = setOf(
+        "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx",
+        "txt", "md", "csv", "json", "epub", "log", "xml", "yaml", "yml",
+    )
+
+    private fun fileEntry(file: File): JSONObject {
+        val name = file.name
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return JSONObject()
+            .put("name", name)
+            .put("path", file.absolutePath)
+            .put("dir", file.isDirectory)
+            .put("size", if (file.isFile) file.length() else 0)
+            .put("ext", ext)
+            .put("isImage", imageExts.contains(ext))
+            .put("isDoc", docExts.contains(ext))
+    }
+
+    private fun queryImages(offset: Int, limit: Int): JSONArray {
         val result = JSONArray()
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
@@ -587,9 +733,9 @@ class MainActivity : ComponentActivity() {
             projection,
             null,
             null,
-            "${MediaStore.Images.Media.DATE_ADDED} DESC",
+            "${MediaStore.Images.Media.DATE_ADDED} DESC LIMIT $offset,$limit",
         )?.use { cursor ->
-            while (cursor.moveToNext() && result.length() < limit) {
+            while (cursor.moveToNext()) {
                 val id = cursor.getLong(0)
                 val uri = ContentUris.withAppendedId(collection, id)
                 val thumb = runCatching { thumbnailBase64(uri) }.getOrNull()
@@ -694,15 +840,15 @@ class MainActivity : ComponentActivity() {
 
     /** 解码 + 等比缩小到最长边 1280，JPEG 82，避免 base64 过大 */
     private fun readImageAsDataUrl(uri: Uri): String {
-        val resolver = contentResolver
+        val source = uri.toString()
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        openStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
         while (longest / sample > 2560) sample *= 2
 
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        var bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        var bitmap = openStream(source)?.use { BitmapFactory.decodeStream(it, null, opts) }
             ?: throw IllegalStateException("无法解码图片")
 
         val maxSide = maxOf(bitmap.width, bitmap.height)

@@ -45,8 +45,16 @@
     pendingFiles: [],
     uploading: false,
     pickerTab: 'image',
-    pickerData: { image: null, doc: null },
-    pickerSelected: { image: null, doc: null },
+    pickerPicked: { image: {}, doc: {} },
+    imageList: null,
+    imagesOffset: 0,
+    imagesHasMore: true,
+    dirItems: null,
+    dirPath: '',
+    dirParent: '',
+    workspacePath: '',
+    dirHasAccess: null,
+    dirLoading: false,
     sending: false,
     compacting: false,
     controller: null,
@@ -73,6 +81,10 @@
     pickerBackdrop: $('pickerBackdrop'),
     pickerBody: $('pickerBody'),
     pickerCount: $('pickerCount'),
+    pickerBar: $('pickerBar'),
+    pickerPath: $('pickerPath'),
+    pickerUp: $('pickerUp'),
+    pickerWorkspace: $('pickerWorkspace'),
     pickerConfirm: $('pickerConfirm'),
     pickerClose: $('pickerClose'),
     attachments: $('attachments'),
@@ -1333,7 +1345,7 @@
   function openPicker() {
     if (state.sending || state.compacting || state.uploading) return;
 
-    if (window.Android && window.Android.listMedia) {
+    if (window.Android && window.Android.listDir) {
       if (window.Android.hasMediaPermission && !window.Android.hasMediaPermission()) {
         window.Android.requestMediaPermission();
         return;
@@ -1341,20 +1353,29 @@
       showPicker();
       return;
     }
-    // 浏览器预览 / 老版本回退到系统文件选择器
     if (els.filePicker) els.filePicker.click();
   }
 
   function showPicker() {
-    state.pickerSelected = { image: new Set(), doc: new Set() };
-    els.pickerTab = 'image';
+    state.pickerTab = 'image';
+    state.pickerPicked = { image: {}, doc: {} };
+    state.imageList = null;
+    state.imagesOffset = 0;
+    state.imagesHasMore = true;
+    state.dirItems = null;
+    state.dirPath = '';
+    state.workspacePath = '';
+    if (window.Android && window.Android.workspacePath) {
+      try { state.workspacePath = window.Android.workspacePath(); } catch (e) { /* ignore */ }
+    }
+
     els.pickerBackdrop.classList.add('open');
     els.picker.classList.add('open');
     syncPickerTabs();
-    loadMedia('image');
-    loadMedia('doc');
     renderPicker();
     updatePickerCount();
+    loadImagePage(true);
+    loadDir(state.workspacePath || '');
   }
 
   function closePicker() {
@@ -1362,29 +1383,67 @@
     els.picker.classList.remove('open');
   }
 
-  function loadMedia(kind) {
-    state.pickerData[kind] = null;
-    if (!(window.Android && window.Android.listMedia)) {
-      state.pickerData[kind] = [];
-      renderPicker();
-      return;
-    }
-    window.Android.listMedia(kind);
-  }
-
   window.__onPermissionResult = function (granted) {
-    if (!granted) showToast('未授权相册，仍可浏览「下载」目录里的文件');
+    if (!granted) showToast('未授权相册，仍可在「文件」里浏览其它目录');
     showPicker();
   };
 
-  window.__onMediaList = function (kind, json) {
-    try {
-      state.pickerData[kind] = JSON.parse(json || '[]');
-    } catch (e) {
-      state.pickerData[kind] = [];
+  window.__onAppResume = function () {
+    if (!els.picker.classList.contains('open')) return;
+    loadDir(state.dirPath || state.workspacePath || '');
+    if (state.pickerTab === 'image') loadImagePage(true);
+  };
+
+  function loadImagePage(reset) {
+    if (reset) {
+      state.imageList = [];
+      state.imagesOffset = 0;
+      state.imagesHasMore = true;
     }
-    if (state.pickerTab === kind) renderPicker();
+    if (!state.imagesHasMore) return;
+    if (!(window.Android && window.Android.listImages)) {
+      state.imageList = [];
+      renderPicker();
+      return;
+    }
+    window.Android.listImages(state.imagesOffset, 60);
+  }
+
+  window.__onImagesPage = function (offset, json) {
+    var payload = { items: [], hasMore: false };
+    try { payload = JSON.parse(json || '{}'); } catch (e) { /* ignore */ }
+    var items = payload.items || [];
+    if (!state.imageList) state.imageList = [];
+    items.forEach(function (item) { state.imageList.push(item); });
+    state.imagesOffset = state.imageList.length;
+    state.imagesHasMore = !!payload.hasMore && items.length > 0;
+    if (state.pickerTab === 'image') renderPicker();
     updatePickerCount();
+  };
+
+  function loadDir(path) {
+    state.dirItems = null;
+    state.dirLoading = true;
+    renderPicker();
+    if (window.Android && window.Android.listDir) {
+      window.Android.listDir(path || '');
+    } else {
+      state.dirItems = [];
+      state.dirLoading = false;
+      renderPicker();
+    }
+  }
+
+  window.__onDirList = function (json) {
+    var payload = {};
+    try { payload = JSON.parse(json || '{}'); } catch (e) { /* ignore */ }
+    state.dirPath = payload.path || '';
+    state.dirParent = payload.parent || '';
+    state.dirHasAccess = !!payload.hasAccess;
+    state.workspacePath = payload.workspace || state.workspacePath;
+    state.dirItems = payload.items || [];
+    state.dirLoading = false;
+    if (state.pickerTab === 'file') renderPicker();
   };
 
   window.__onImagesPicked = function (json) {
@@ -1405,11 +1464,11 @@
     Array.prototype.forEach.call(document.querySelectorAll('.picker-tab'), function (tab) {
       tab.classList.toggle('active', tab.dataset.tab === state.pickerTab);
     });
+    if (els.pickerBar) els.pickerBar.hidden = state.pickerTab !== 'file';
   }
 
   function selectedCount() {
-    return (state.pickerSelected.image ? state.pickerSelected.image.size : 0) +
-      (state.pickerSelected.doc ? state.pickerSelected.doc.size : 0);
+    return Object.keys(state.pickerPicked.image).length + Object.keys(state.pickerPicked.doc).length;
   }
 
   function updatePickerCount() {
@@ -1419,84 +1478,19 @@
     els.pickerConfirm.style.opacity = count === 0 ? '.45' : '1';
   }
 
-  function togglePickerItem(kind, uri) {
-    var set = state.pickerSelected[kind];
-    if (!set) return;
-    if (set.has(uri)) {
-      set.delete(uri);
+  function togglePick(kind, key, item) {
+    var map = state.pickerPicked[kind];
+    if (map[key]) {
+      delete map[key];
     } else {
       if (attachmentCount() + selectedCount() >= 6) {
         showError('最多 6 个附件');
         return;
       }
-      set.add(uri);
+      map[key] = item;
     }
     renderPicker();
     updatePickerCount();
-  }
-
-  function renderPicker() {
-    var kind = state.pickerTab;
-    var data = state.pickerData[kind];
-    els.pickerBody.innerHTML = '';
-
-    if (data === null) {
-      els.pickerBody.appendChild(makePickerMessage('正在读取本机文件…'));
-      return;
-    }
-    if (!data.length) {
-      els.pickerBody.appendChild(makePickerMessage(
-        kind === 'image'
-          ? '没有找到图片。若未授权相册，请重新点击附件按钮并允许访问。'
-          : '没有在「下载」目录找到支持的文档（PDF / Word / PPT / 文本 / 表格）。'
-      ));
-      return;
-    }
-
-    if (kind === 'image') {
-      var grid = document.createElement('div');
-      grid.className = 'picker-grid';
-      data.forEach(function (item) {
-        var cell = document.createElement('div');
-        cell.className = 'picker-item' + (state.pickerSelected.image.has(item.uri) ? ' selected' : '');
-        var img = document.createElement('img');
-        img.alt = item.name || '图片';
-        if (item.thumb) img.src = 'data:image/jpeg;base64,' + item.thumb;
-        var check = document.createElement('span');
-        check.className = 'check';
-        check.textContent = '✓';
-        cell.appendChild(img);
-        cell.appendChild(check);
-        cell.addEventListener('click', function () { togglePickerItem('image', item.uri); });
-        grid.appendChild(cell);
-      });
-      els.pickerBody.appendChild(grid);
-    } else {
-      data.forEach(function (item) {
-        var row = document.createElement('div');
-        row.className = 'picker-file' + (state.pickerSelected.doc.has(item.uri) ? ' selected' : '');
-
-        var icon = document.createElement('span');
-        icon.className = 'file-icon';
-        icon.innerHTML = FILE_ICON_SVG;
-
-        var meta = document.createElement('div');
-        meta.className = 'file-meta';
-        var name = document.createElement('span');
-        name.className = 'file-name';
-        name.textContent = item.name || '文件';
-        var size = document.createElement('span');
-        size.className = 'file-size';
-        size.textContent = formatSize(item.size);
-        meta.appendChild(name);
-        meta.appendChild(size);
-
-        row.appendChild(icon);
-        row.appendChild(meta);
-        row.addEventListener('click', function () { togglePickerItem('doc', item.uri); });
-        els.pickerBody.appendChild(row);
-      });
-    }
   }
 
   function makePickerMessage(text) {
@@ -1506,32 +1500,191 @@
     return el;
   }
 
-  function confirmPicker() {
-    var docs = [];
-    (state.pickerData.doc || []).forEach(function (item) {
-      if (state.pickerSelected.doc && state.pickerSelected.doc.has(item.uri)) docs.push(item);
-    });
-    var images = [];
-    (state.pickerData.image || []).forEach(function (item) {
-      if (state.pickerSelected.image && state.pickerSelected.image.has(item.uri)) images.push(item);
-    });
+  function mimeForExt(ext) {
+    var map = {
+      pdf: 'application/pdf',
+      doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+      json: 'application/json', epub: 'application/epub+zip',
+      jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+      gif: 'image/gif', webp: 'image/webp'
+    };
+    return map[ext] || 'application/octet-stream';
+  }
 
-    if (!docs.length && !images.length) { closePicker(); return; }
-    if (!supportsImages()) {
-      showError('附件需要 deepseek-flash 模型，先切换一下');
-      closePicker();
+  function renderPicker() {
+    els.pickerBody.innerHTML = '';
+    if (state.pickerTab === 'image') {
+      renderImageTab();
+    } else {
+      renderFileTab();
+    }
+    syncPickerTabs();
+  }
+
+  function renderImageTab() {
+    if (state.imageList === null) {
+      els.pickerBody.appendChild(makePickerMessage('正在读取图库…'));
+      return;
+    }
+    if (!state.imageList.length) {
+      els.pickerBody.appendChild(makePickerMessage(
+        '没有读到图片。若没授权相册，请关掉面板重新点附件按钮并允许访问。'
+      ));
       return;
     }
 
-    docs.forEach(function (item) {
+    var grid = document.createElement('div');
+    grid.className = 'picker-grid';
+    state.imageList.forEach(function (item) {
+      var selected = !!state.pickerPicked.image[item.uri];
+      var cell = document.createElement('div');
+      cell.className = 'picker-item' + (selected ? ' selected' : '');
+      var img = document.createElement('img');
+      img.alt = item.name || '图片';
+      if (item.thumb) img.src = 'data:image/jpeg;base64,' + item.thumb;
+      var check = document.createElement('span');
+      check.className = 'check';
+      check.textContent = '✓';
+      cell.appendChild(img);
+      cell.appendChild(check);
+      cell.addEventListener('click', function () {
+        togglePick('image', item.uri, { uri: item.uri, name: item.name });
+      });
+      grid.appendChild(cell);
+    });
+    els.pickerBody.appendChild(grid);
+
+    if (state.imagesHasMore) {
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'picker-more';
+      more.textContent = '加载更多图片';
+      more.addEventListener('click', function () { loadImagePage(false); });
+      els.pickerBody.appendChild(more);
+    }
+  }
+
+  function renderFileTab() {
+    if (els.pickerBar) {
+      els.pickerBar.hidden = false;
+      els.pickerPath.textContent = state.dirPath || state.workspacePath || '工作区';
+      els.pickerUp.disabled = !state.dirParent;
+      els.pickerUp.style.opacity = state.dirParent ? '1' : '.4';
+    }
+
+    if (state.dirLoading) {
+      els.pickerBody.appendChild(makePickerMessage('正在读取目录…'));
+      return;
+    }
+
+    if (state.dirHasAccess === false) {
+      var warn = document.createElement('div');
+      warn.className = 'picker-warn';
+      var text = document.createElement('div');
+      text.textContent = '当前只能在「工作区」里选文件。要浏览整个内部存储，需要授予「所有文件访问」权限。';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '去授权';
+      btn.addEventListener('click', function () {
+        if (window.Android && window.Android.requestAllFilesAccess) window.Android.requestAllFilesAccess();
+      });
+      warn.appendChild(text);
+      warn.appendChild(btn);
+      els.pickerBody.appendChild(warn);
+    }
+
+    var items = state.dirItems || [];
+    if (!items.length) {
+      els.pickerBody.appendChild(makePickerMessage('这个目录是空的。可以把文件放进「工作区」再试。'));
+      return;
+    }
+
+    items.forEach(function (item) {
+      if (item.dir) {
+        var dirRow = document.createElement('div');
+        dirRow.className = 'picker-dir';
+        var dirIcon = document.createElement('span');
+        dirIcon.className = 'dir-icon';
+        dirIcon.innerHTML = '<svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+        var dirName = document.createElement('span');
+        dirName.className = 'file-name';
+        dirName.textContent = item.name;
+        dirRow.appendChild(dirIcon);
+        dirRow.appendChild(dirName);
+        dirRow.addEventListener('click', function () { loadDir(item.path); });
+        els.pickerBody.appendChild(dirRow);
+        return;
+      }
+
+      var supported = item.isDoc || item.isImage;
+      var key = item.path;
+      var selected = supported && (state.pickerPicked.doc[key] || state.pickerPicked.image[key]);
+      var row = document.createElement('div');
+      row.className = 'picker-file' + (selected ? ' selected' : '');
+      if (!supported) row.style.opacity = '.4';
+
+      var icon = document.createElement('span');
+      icon.className = 'file-icon';
+      icon.innerHTML = FILE_ICON_SVG;
+
+      var meta = document.createElement('div');
+      meta.className = 'file-meta';
+      var name = document.createElement('span');
+      name.className = 'file-name';
+      name.textContent = item.name;
+      var size = document.createElement('span');
+      size.className = 'file-size';
+      size.textContent = formatSize(item.size) + (item.isImage ? ' · 图片' : '');
+      meta.appendChild(name);
+      meta.appendChild(size);
+
+      row.appendChild(icon);
+      row.appendChild(meta);
+      row.addEventListener('click', function () {
+        if (!supported) { showError('这个文件类型暂不支持上传'); return; }
+        if (item.isImage) {
+          if (!supportsImages()) { showError('当前模型不支持图片'); return; }
+          togglePick('image', key, { uri: key, name: item.name });
+        } else {
+          if (!supportsImages()) { showError('文件上传需要 deepseek-flash 模型'); return; }
+          togglePick('doc', key, {
+            uri: key,
+            name: item.name,
+            size: item.size,
+            mime: mimeForExt(item.ext),
+            purpose: documentPurpose(item.name)
+          });
+        }
+      });
+      els.pickerBody.appendChild(row);
+    });
+  }
+
+  function confirmPicker() {
+    var images = Object.keys(state.pickerPicked.image).map(function (key) {
+      return state.pickerPicked.image[key];
+    });
+    var docs = Object.keys(state.pickerPicked.doc).map(function (key) {
+      return state.pickerPicked.doc[key];
+    });
+
+    if (!images.length && !docs.length) { closePicker(); return; }
+
+    docs.forEach(function (doc) {
       if (attachmentCount() >= 6) return;
       state.pendingFiles.push({
-        name: item.name,
-        size: item.size,
-        mime: item.mime,
+        name: doc.name,
+        size: doc.size,
+        mime: doc.mime,
         base64: '',
-        uri: item.uri,
-        purpose: documentPurpose(item.name),
+        uri: doc.uri,
+        purpose: doc.purpose,
         fileId: null
       });
     });
@@ -1545,55 +1698,6 @@
 
     renderAttachments();
     closePicker();
-  }
-
-  function processPickedFile(file) {
-    if (!file) return;
-    if (attachmentCount() >= 6) {
-      showError('最多 6 个附件');
-      return;
-    }
-
-    var isImage = (file.type || '').indexOf('image/') === 0;
-    if (isImage) {
-      if (!supportsImages()) {
-        showError('当前模型不支持图片，切到 deepseek-flash 试试');
-        return;
-      }
-      downscaleImage(file).then(function (dataUrl) {
-        if (!dataUrl) { showError('图片读取失败'); return; }
-        state.pendingImages.push({ dataUrl: dataUrl, name: file.name });
-        renderAttachments();
-      });
-      return;
-    }
-
-    if (!supportsImages()) {
-      showError('文件上传需要 deepseek-flash 模型');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      showError(file.name + ' 超过 10 MB，暂不支持');
-      return;
-    }
-
-    readAsDataURL(file).then(function (dataUrl) {
-      var base64 = String(dataUrl).split(',')[1] || '';
-      state.pendingFiles.push({
-        name: file.name,
-        size: file.size,
-        mime: file.type || 'application/octet-stream',
-        base64: base64,
-        purpose: documentPurpose(file.name),
-        fileId: null
-      });
-      renderAttachments();
-    }).catch(function () { showError('文件读取失败'); });
-  }
-
-  function handlePickedFiles(fileList) {
-    if (!fileList || !fileList.length) return;
-    Array.prototype.forEach.call(fileList, processPickedFile);
   }
 
   /* ---- 上传到 Files API ---- */
@@ -2735,6 +2839,18 @@
   els.attachBtn.addEventListener('click', openPicker);
 
   els.pickerConfirm.addEventListener('click', confirmPicker);
+
+  if (els.pickerUp) {
+    els.pickerUp.addEventListener('click', function () {
+      if (state.dirParent) loadDir(state.dirParent);
+    });
+  }
+
+  if (els.pickerWorkspace) {
+    els.pickerWorkspace.addEventListener('click', function () {
+      loadDir(state.workspacePath || '');
+    });
+  }
   els.pickerClose.addEventListener('click', closePicker);
   els.pickerBackdrop.addEventListener('click', closePicker);
 
@@ -2904,7 +3020,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.6';
+  var APP_VERSION = '1.2.7';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();

@@ -2148,3 +2148,94 @@ html[data-theme="light"] .drawer {
   border-radius: 20px;
   font-size: 14px;
 }
+
+/* ---------- 文件浏览器 ---------- */
+
+.picker-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 8px;
+}
+
+.picker-bar[hidden] { display: none !important; }
+
+.picker-up,
+.picker-mini {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.picker-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-3);
+  direction: rtl;
+  text-align: left;
+}
+
+.picker-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--inline-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+
+.picker-warn button {
+  align-self: flex-start;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.picker-more {
+  display: block;
+  width: 100%;
+  margin: 10px 0 2px;
+  height: 38px;
+  border: 1px dashed var(--border-l3);
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.picker-dir {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.picker-dir:active { background: var(--hover); }
+.picker-dir .dir-icon { color: var(--brand-text); flex: 0 0 auto; }
+.picker-dir .file-name { font-size: 13px; color: var(--text); }

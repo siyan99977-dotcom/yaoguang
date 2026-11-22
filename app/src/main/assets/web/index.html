@@ -99,6 +99,11 @@
       <button class="picker-tab active" data-tab="image">图片</button>
       <button class="picker-tab" data-tab="doc">文件</button>
     </div>
+    <div class="picker-bar" id="pickerBar" hidden>
+      <button class="picker-up" id="pickerUp" aria-label="上一级">..</button>
+      <div class="picker-path" id="pickerPath">工作区</div>
+      <button class="picker-mini" id="pickerWorkspace">工作区</button>
+    </div>
     <div class="picker-body" id="pickerBody">
       <div class="picker-empty">加载中…</div>
     </div>
@@ -268,7 +273,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.2.6</div>
+      <div class="about-version" id="aboutVersion">v1.2.7</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 
