@@ -221,7 +221,7 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 0 24px;
+  padding: 0 24px var(--composer-space, 152px);
   opacity: 1;
   transform: none;
   transition: opacity .25s var(--ease), transform .25s var(--ease);
@@ -245,14 +245,15 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 .poem {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  max-height: 68%;
-  padding: 8px 5vw;
+  max-height: 100%;
+  padding: 4px 2vw;
   font-family: var(--font);
-  font-size: clamp(19px, 5.4vw, 27px);
-  line-height: 2.05;
-  letter-spacing: 6px;
+  font-size: clamp(17px, 4.6vw, 22px);
+  line-height: 1.92;
+  letter-spacing: 3px;
   color: var(--text-2);
   user-select: none;
+  text-align: center;
 }
 
 .has-messages .welcome {

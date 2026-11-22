@@ -2259,8 +2259,12 @@
 
   window.__onInsets = function (top, bottom) {
     try {
-      document.documentElement.style.setProperty('--inset-top', Math.max(0, top || 0) + 'px');
-      document.documentElement.style.setProperty('--inset-bottom', Math.max(0, bottom || 0) + 'px');
+      // 原生传过来的是物理像素，CSS 用 CSS 像素，必须除以设备像素比
+      var dpr = window.devicePixelRatio || 1;
+      var cssTop = Math.max(0, (top || 0) / dpr);
+      var cssBottom = Math.max(0, (bottom || 0) / dpr);
+      document.documentElement.style.setProperty('--inset-top', cssTop + 'px');
+      document.documentElement.style.setProperty('--inset-bottom', cssBottom + 'px');
     } catch (e) { /* ignore */ }
   };
 
@@ -6308,7 +6312,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.1.1';
+  var APP_VERSION = '2.1.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
