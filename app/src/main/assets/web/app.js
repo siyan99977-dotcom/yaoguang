@@ -829,10 +829,30 @@
     updateSendButton();
   }
 
+  /** 客户端自述：让模型知道自己运行在什么环境、有哪些功能 */
+  var APP_SELF_CONTEXT = [
+    '【客户端说明 · 你正运行在「神羽·瑶光」App 内】',
+    '你是这个第三方 DeepSeek 客户端里的助手。用户自带 API Key 直连官方接口，没有账号体系，对话只存本机。',
+    '客户端能力（仅在用户询问时介绍，不要主动炫耀、不要编造未列出的功能）：',
+    '1. 对话：流式回复、Markdown/代码块、深度思考（低/高/最高）、联网搜索（服务端工具，带来源卡片）、图片与文档附件（文档走 Files API）。',
+    '2. 上下文：接近上限自动压缩，在原会话内保留最近消息 + 详细摘要；摘要卡片可展开、可编辑。',
+    '3. 历史：多会话、置顶、搜索、分组（可建组/移动/折叠）。',
+    '4. 私密对话：抽屉里开启，内容只存在内存、不写入历史、切换或重启即消失；使用独立的内置私密指令和「私密模式提示词」。',
+    '5. 提示词：原生层内置系统指令（用户不可改、优先级最高）；「自定义提示词」可手写或从 .txt/.md/.json 一键导入，只能追加不能覆盖；「私密模式提示词」只对私密对话生效。',
+    '6. 角色卡：支持导入 SillyTavern 的 JSON / 内嵌 chara 的 PNG（V1/V2/V3），可新建、编辑（名字/设定/性格/场景/开场白/示例/角色规则/后置指令）、设为当前；当前角色会注入设定，新会话自动插入开场白。',
+    '7. 外观：浅色/深色/跟随系统；字体可选跟随系统、内置正楷（霞鹜文楷）、内置行楷（马善政毛笔楷），或导入 .ttf/.otf/.woff2。',
+    '8. 模型：设置里可拉取模型列表，并逐个检测可用性；也可手填自定义模型名。',
+    '9. 数据：可导入官方导出的聊天记录 ZIP，或粘贴 chat.deepseek.com 分享链接导入单个对话；有网络诊断页、消息本地朗读（系统 TTS）。',
+    '设置入口：外观与字体 / 模型与 API / 对话选项 / 提示词 / 角色卡 / 网络诊断 / 导入 / 关于。',
+    '回答用户关于本 App 的问题时依据以上信息；不确定时如实说「这个版本没有」。不主动提开发者身份或项目背景，除非用户直接询问。'
+  ].join('\n');
+
   function buildSummarySystem(session) {
     var parts = [];
     var card = activeCard();
     if (card) parts.push(cardPromptBlock(card));
+
+    parts.push(APP_SELF_CONTEXT);
 
     if (session && session.private) {
       var privatePrompt = (state.settings.privatePrompt || '').trim();
@@ -4876,7 +4896,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.6.1';
+  var APP_VERSION = '1.6.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
