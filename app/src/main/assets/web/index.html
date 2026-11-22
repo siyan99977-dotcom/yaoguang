@@ -6,6 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>神羽·瑶光</title>
 <link rel="stylesheet" href="style.css">
+<style>
+  .glass-haze { filter: url(#liquid-glass); }
+  .glass-grain { filter: url(#glass-grain); }
+</style>
 <script>
   /* 首帧之前就把主题定下来，避免启动闪一下 */
   (function () {
@@ -103,6 +107,9 @@
       <button class="compact-btn" id="compactBtn" title="压缩上下文并开启新对话">压缩</button>
     </div>
     <div class="input-card" id="inputCard">
+      <div class="glass-haze" aria-hidden="true"></div>
+      <div class="glass-sheen" aria-hidden="true"></div>
+      <div class="glass-grain" aria-hidden="true"></div>
       <div class="attachments" id="attachments" hidden></div>
       <textarea id="input" rows="1" placeholder="给瑶光发送消息" enterkeyhint="send"></textarea>
       <div class="function-row">
@@ -214,6 +221,30 @@
     <div class="page-foot">设置会自动保存</div>
   </div>
 </section>
+
+<svg class="svg-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- 液态玻璃：湍流噪声 + 位移，缓慢漂移 -->
+    <filter id="liquid-glass" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="9" result="noise">
+        <animate attributeName="baseFrequency" dur="18s"
+                 values="0.012 0.018;0.018 0.012;0.012 0.018" repeatCount="indefinite" />
+      </feTurbulence>
+      <feGaussianBlur in="noise" stdDeviation="1.6" result="soft" />
+      <feDisplacementMap in="SourceGraphic" in2="soft" scale="16"
+                         xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+
+    <!-- 细微玻璃颗粒 -->
+    <filter id="glass-grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="grain" />
+      <feColorMatrix in="grain" type="saturate" values="0" />
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.05" />
+      </feComponentTransfer>
+    </filter>
+  </defs>
+</svg>
 
 <script src="app.js"></script>
 </body>

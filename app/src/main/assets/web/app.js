@@ -1919,10 +1919,30 @@
 
   /* ---------------- 启动 ---------------- */
 
+  /* 悬浮输入区：动态给消息列表留出底部空间 */
+  function syncComposerSpace() {
+    var composer = document.querySelector('.composer');
+    if (!composer) return;
+    var rect = composer.getBoundingClientRect ? composer.getBoundingClientRect() : null;
+    var height = rect && rect.height ? rect.height : (composer.offsetHeight || 0);
+    if (height > 0) {
+      document.documentElement.style.setProperty('--composer-space', Math.ceil(height + 14) + 'px');
+    }
+  }
+
+  if (window.ResizeObserver) {
+    try {
+      var composerEl = document.querySelector('.composer');
+      if (composerEl) new ResizeObserver(syncComposerSpace).observe(composerEl);
+    } catch (e) { /* ignore */ }
+  }
+  window.addEventListener('resize', syncComposerSpace);
+
   applyTheme();
   autosize();
   updateSendButton();
   hideError();
+  syncComposerSpace();
   renderAttachments();
   renderModelSheet();
   renderEffortChips();
