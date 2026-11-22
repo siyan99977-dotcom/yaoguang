@@ -130,6 +130,8 @@
     shareBack: $('shareBack'),
     shareInput: $('shareInput'),
     shareImportBtn: $('shareImportBtn'),
+    importPromptBtn: $('importPromptBtn'),
+    clearPromptBtn: $('clearPromptBtn'),
     pickerTitle: $('pickerTitle'),
     sysInput: $('sysInput'),
     thinkSwitch: $('thinkSwitch'),
@@ -1579,6 +1581,16 @@
     if (els.filePicker) els.filePicker.click();
   }
 
+  function openPromptPicker() {
+    if (state.sending || state.compacting || state.uploading) return;
+    state.pickerMode = 'prompt';
+    if (window.Android && window.Android.listDir) {
+      showPicker('prompt');
+      return;
+    }
+    showError('当前环境不支持导入提示词文件');
+  }
+
   function openImportPicker() {
     if (state.sending || state.compacting || state.uploading) return;
     state.pickerMode = 'import';
@@ -1591,13 +1603,17 @@
 
   function showPicker(mode) {
     state.pickerMode = mode || 'attach';
+    var isFileOnly = state.pickerMode === 'import' || state.pickerMode === 'prompt';
     if (els.pickerTitle) {
-      els.pickerTitle.textContent = state.pickerMode === 'import' ? '导入聊天记录' : '添加附件';
+      els.pickerTitle.textContent =
+        state.pickerMode === 'import' ? '导入聊天记录'
+        : state.pickerMode === 'prompt' ? '导入提示词'
+        : '添加附件';
     }
     var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
-    if (imageTab) imageTab.hidden = state.pickerMode === 'import';
+    if (imageTab) imageTab.hidden = isFileOnly;
 
-    state.pickerTab = state.pickerMode === 'import' ? 'file' : 'image';
+    state.pickerTab = isFileOnly ? 'file' : 'image';
     state.pickerPicked = { image: {}, doc: {} };
     state.imageList = null;
     state.imagesOffset = 0;
@@ -1816,6 +1832,11 @@
       hint.className = 'picker-warn';
       hint.textContent = '选择官方导出的 deepseek_data-*.zip。文件可以放在「工作区」，授权「所有文件访问」后也能浏览整个存储。';
       els.pickerBody.appendChild(hint);
+    } else if (state.pickerMode === 'prompt') {
+      var promptHint = document.createElement('div');
+      promptHint.className = 'picker-warn';
+      promptHint.textContent = '选择 .txt / .md / .json 提示词文件。提示词只作「附加要求」，优先级低于内置系统指令。';
+      els.pickerBody.appendChild(promptHint);
     }
 
     if (els.pickerBar) {
@@ -1871,9 +1892,12 @@
 
       var ext = (item.ext || '').toLowerCase();
       var importable = !item.dir && (ext === 'zip' || ext === 'json');
+      var promptable = !item.dir && (ext === 'txt' || ext === 'md' || ext === 'markdown' || ext === 'json');
       var supported = state.pickerMode === 'import'
         ? importable
-        : (item.isDoc || item.isImage);
+        : state.pickerMode === 'prompt'
+          ? promptable
+          : (item.isDoc || item.isImage);
       var key = item.path;
       var selected = supported && (state.pickerPicked.doc[key] || state.pickerPicked.image[key]);
       var row = document.createElement('div');
@@ -1898,6 +1922,12 @@
       row.appendChild(icon);
       row.appendChild(meta);
       row.addEventListener('click', function () {
+        if (state.pickerMode === 'prompt') {
+          if (!supported) { showError('请选择 .txt / .md / .json 文件'); return; }
+          closePicker();
+          importPromptFile(key);
+          return;
+        }
         if (state.pickerMode === 'import') {
           if (!supported) { showError('请选择官方导出的 .zip 文件'); return; }
           closePicker();
@@ -1922,6 +1952,28 @@
       els.pickerBody.appendChild(row);
     });
   }
+
+  function importPromptFile(path) {
+    if (!(window.Android && window.Android.readTextFile)) {
+      showError('当前环境不支持导入提示词');
+      return;
+    }
+    showToast('正在读取提示词文件…');
+    window.Android.readTextFile(path);
+  }
+
+  window.__onTextFile = function (text) {
+    var value = String(text == null ? '' : text).trim();
+    if (!value) { showError('提示词文件是空的'); return; }
+    state.settings.systemPrompt = value;
+    saveSettings();
+    syncSettingUI();
+    showToast('已导入提示词（' + value.length + ' 字）');
+  };
+
+  window.__onTextFileError = function (message) {
+    showError(message || '读取提示词失败');
+  };
 
   function startImport(path) {
     if (!(window.Android && window.Android.importHistory)) {
@@ -3312,6 +3364,14 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  els.importPromptBtn.addEventListener('click', openPromptPicker);
+  els.clearPromptBtn.addEventListener('click', function () {
+    state.settings.systemPrompt = '';
+    saveSettings();
+    syncSettingUI();
+    showToast('已清空自定义提示词');
+  });
+
   els.shareEntry.addEventListener('click', openSharePage);
   els.shareBack.addEventListener('click', closeSharePage);
   els.shareImportBtn.addEventListener('click', function () {
@@ -3441,7 +3501,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.3.6';
+  var APP_VERSION = '1.3.7';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();

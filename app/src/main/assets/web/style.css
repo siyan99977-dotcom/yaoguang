@@ -2359,3 +2359,25 @@ html[data-theme="light"] .drawer {
 }
 
 .load-earlier:active { background: var(--hover); }
+
+/* ---------- 提示词导入 ---------- */
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.field-label-row .field-label { margin-bottom: 0; flex: 1; }
+
+.field-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.field-actions .mini-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 10px;
+}

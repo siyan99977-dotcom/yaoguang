@@ -528,6 +528,30 @@ class MainActivity : ComponentActivity() {
             }.start()
         }
 
+        /** 读取工作区/存储里的文本文件（导入提示词用） */
+        @JavascriptInterface
+        fun readTextFile(path: String) {
+            Thread {
+                try {
+                    val raw = if (path.startsWith("file://")) Uri.parse(path).path ?: path else path
+                    val file = File(raw)
+                    if (!file.exists()) throw IllegalStateException("文件不存在")
+                    if (file.length() > 512 * 1024) throw IllegalStateException("文件超过 512 KB")
+                    val text = file.readText()
+                    webView.post {
+                        callJs("window.__onTextFile && window.__onTextFile(${JSONObject.quote(text)})")
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onTextFileError && window.__onTextFileError(" +
+                                JSONObject.quote(e.message ?: "读取失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
         @JavascriptInterface
         fun hasMediaPermission(): Boolean {
             return ContextCompat.checkSelfPermission(
