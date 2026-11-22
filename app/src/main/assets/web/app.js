@@ -1,7 +1,8 @@
 /* ===========================================================
    神羽·瑶光 —— 前端逻辑（纯 JS，无框架）
-   流式请求：POST {baseUrl}/chat/completions，SSE 解析
-   会话历史：localStorage（本机保存，不上传）
+   - 流式请求：POST {baseUrl}/chat/completions，SSE 解析
+   - 会话历史：localStorage（本机保存，不上传）
+   - 图片：原生选择器 → base64 data URL → image_url 内容块
    =========================================================== */
 (function () {
   'use strict';
@@ -21,16 +22,25 @@
   var STORE_SETTINGS = 'yg.settings';
   var STORE_SESSIONS = 'yg.sessions';
   var STORE_CURRENT = 'yg.current';
+  var STORE_MODELS = 'yg.models';
   var MAX_SESSIONS = 60;
   var MAX_MESSAGES = 200;
+  var MAX_IMAGES_PER_MESSAGE = 4;
+  var FIRST_BYTE_TIMEOUT = 120000;
+  var IDLE_TIMEOUT = 90000;
+
+  var EFFORT_LABELS = { low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' };
 
   var state = {
     settings: loadSettings(),
     sessions: loadSessions(),
     currentId: loadCurrentId(),
+    models: loadModelsCache(),
+    pendingImages: [],
     sending: false,
     controller: null,
-    active: null
+    active: null,
+    canRetry: false
   };
 
   var els = {
@@ -45,20 +55,23 @@
     themeBtn: $('themeBtn'),
     settingsBtn: $('settingsBtn'),
     menuBtn: $('menuBtn'),
+    attachBtn: $('attachBtn'),
+    attachments: $('attachments'),
+    contextLine: $('contextLine'),
+    contextText: $('contextText'),
+    contextFill: $('contextFill'),
     errorBar: $('errorBar'),
     errorText: $('errorText'),
     errorClose: $('errorClose'),
-    // 抽屉
+    retryBtn: $('retryBtn'),
     drawer: $('drawer'),
     drawerBackdrop: $('drawerBackdrop'),
     sessionList: $('sessionList'),
     sessionSearch: $('sessionSearch'),
     newChatBtn: $('newChatBtn'),
-    // 轻提示
     toast: $('toast'),
     toastText: $('toastText'),
     toastAction: $('toastAction'),
-    // 设置
     settingsSheet: $('settingsSheet'),
     settingsBackdrop: $('settingsBackdrop'),
     settingsClose: $('settingsClose'),
@@ -72,13 +85,13 @@
     themeChips: $('themeChips'),
     modelChips: $('modelChips'),
     effortChips: $('effortChips'),
-    // 模型面板
     modelSheet: $('modelSheet'),
     modelBackdrop: $('modelBackdrop'),
+    modelList: $('modelList'),
     customModelBtn: $('customModelBtn')
   };
 
-  /* ---------------- 设置存取 ---------------- */
+  /* ---------------- 本地存取 ---------------- */
 
   function loadSettings() {
     try {
@@ -91,8 +104,6 @@
   function saveSettings() {
     localStorage.setItem(STORE_SETTINGS, JSON.stringify(state.settings));
   }
-
-  /* ---------------- 会话存取 ---------------- */
 
   function loadSessions() {
     try {
@@ -107,11 +118,32 @@
     return localStorage.getItem(STORE_CURRENT) || null;
   }
 
+  function loadModelsCache() {
+    try {
+      var cache = JSON.parse(localStorage.getItem(STORE_MODELS) || 'null');
+      if (cache && Array.isArray(cache.list)) return cache;
+    } catch (e) { /* ignore */ }
+    return { list: [], at: 0 };
+  }
+
   function persistSessions() {
     try {
       localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
     } catch (e) {
-      showError('本地存储已满，历史对话保存失败');
+      // 大概率是图片把配额撑爆了：先扔掉旧会话里的图片再存一次
+      var cleaned = false;
+      state.sessions.forEach(function (session) {
+        if (session.id === state.currentId) return;
+        (session.messages || []).forEach(function (m) {
+          if (m.images && m.images.length) { delete m.images; cleaned = true; }
+        });
+      });
+      try {
+        localStorage.setItem(STORE_SESSIONS, JSON.stringify(state.sessions));
+        if (cleaned) showError('本地存储紧张，已清理旧会话里的图片');
+      } catch (e2) {
+        showError('本地存储已满，历史对话保存失败');
+      }
     }
   }
 
@@ -139,9 +171,7 @@
       messages: []
     };
     state.sessions.unshift(session);
-    if (state.sessions.length > MAX_SESSIONS) {
-      state.sessions = state.sessions.slice(0, MAX_SESSIONS);
-    }
+    if (state.sessions.length > MAX_SESSIONS) state.sessions = state.sessions.slice(0, MAX_SESSIONS);
     state.currentId = session.id;
     persistCurrent();
     persistSessions();
@@ -154,9 +184,7 @@
   }
 
   function trimMessages(session) {
-    if (session.messages.length > MAX_MESSAGES) {
-      session.messages = session.messages.slice(-MAX_MESSAGES);
-    }
+    if (session.messages.length > MAX_MESSAGES) session.messages = session.messages.slice(-MAX_MESSAGES);
   }
 
   function relativeTime(ts) {
@@ -167,6 +195,87 @@
     if (diff < 48 * 60 * 60 * 1000) return '昨天';
     var d = new Date(ts);
     return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  function formatTokens(n) {
+    if (!n && n !== 0) return '';
+    if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+    return String(n);
+  }
+
+  /* ---------------- 模型元数据 ---------------- */
+
+  var FALLBACK_MODELS = [
+    {
+      id: 'deepseek-flash',
+      name: 'DeepSeek-V4.1-Flash',
+      context_window: 1048576,
+      max_output_tokens: 393216,
+      input_modalities: ['text', 'image'],
+      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
+    },
+    {
+      id: 'deepseek-v4-pro',
+      name: 'DeepSeek-V4-Pro',
+      context_window: 1048576,
+      max_output_tokens: 393216,
+      input_modalities: ['text'],
+      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
+    }
+  ];
+
+  function modelMeta(id) {
+    var list = (state.models.list && state.models.list.length) ? state.models.list : FALLBACK_MODELS;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    for (var j = 0; j < FALLBACK_MODELS.length; j++) {
+      if (FALLBACK_MODELS[j].id === id) return FALLBACK_MODELS[j];
+    }
+    return {
+      id: id,
+      name: id,
+      context_window: 1048576,
+      input_modalities: ['text'],
+      effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
+    };
+  }
+
+  function supportsImages() {
+    var meta = modelMeta(state.settings.model);
+    return (meta.input_modalities || []).indexOf('image') >= 0;
+  }
+
+  function effortLevels() {
+    var meta = modelMeta(state.settings.model);
+    var levels = (meta.effort && meta.effort.supported_levels) || ['low', 'high', 'max'];
+    return levels.length ? levels : ['low', 'high', 'max'];
+  }
+
+  function effectiveEffort() {
+    var levels = effortLevels();
+    return levels.indexOf(state.settings.effort) >= 0 ? state.settings.effort : levels[levels.length - 1];
+  }
+
+  function fetchModels(force) {
+    if (!state.settings.apiKey.trim()) return;
+    var cache = state.models;
+    var fresh = cache.list && cache.list.length && (Date.now() - (cache.at || 0) < 24 * 3600 * 1000);
+    if (!force && fresh) return;
+
+    var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/models';
+    fetch(url, { headers: { Authorization: 'Bearer ' + state.settings.apiKey.trim() } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (json) {
+        if (!json || !Array.isArray(json.data) || !json.data.length) return;
+        state.models = { list: json.data, at: Date.now() };
+        try { localStorage.setItem(STORE_MODELS, JSON.stringify(state.models)); } catch (e) { /* ignore */ }
+        renderModelSheet();
+        renderEffortChips();
+        syncModelTools();
+      })
+      .catch(function () { /* 离线或接口不可用：用内置兜底 */ });
   }
 
   /* ---------------- 主题 ---------------- */
@@ -195,6 +304,10 @@
   /* ---------------- 界面同步 ---------------- */
 
   function shortModelName(model) {
+    var meta = modelMeta(model);
+    if (meta.name && meta.name !== meta.id) {
+      return meta.name.replace(/^DeepSeek[- ]?/i, '');
+    }
     if (model === 'deepseek-flash') return 'Flash';
     if (model === 'deepseek-v4-pro') return 'V4 Pro';
     return model;
@@ -212,11 +325,8 @@
 
     markChips(els.themeChips, 'themeMode', state.settings.theme);
     markChips(els.modelChips, 'modelChip', state.settings.model);
-    markChips(els.effortChips, 'effort', state.settings.effort);
-
-    Array.prototype.forEach.call(document.querySelectorAll('.sheet-item[data-model]'), function (btn) {
-      btn.classList.toggle('selected', btn.dataset.model === state.settings.model);
-    });
+    renderEffortChips();
+    syncModelTools();
   }
 
   function markChips(container, key, value) {
@@ -225,9 +335,37 @@
     });
   }
 
+  function renderEffortChips() {
+    var levels = effortLevels();
+    els.effortChips.innerHTML = '';
+    levels.forEach(function (level) {
+      var btn = document.createElement('button');
+      btn.className = 'chip' + (state.settings.effort === level ? ' selected' : '');
+      btn.dataset.effort = level;
+      btn.textContent = EFFORT_LABELS[level] || level;
+      btn.addEventListener('click', function () {
+        state.settings.effort = level;
+        saveSettings();
+        renderEffortChips();
+      });
+      els.effortChips.appendChild(btn);
+    });
+  }
+
+  function syncModelTools() {
+    var ok = supportsImages();
+    els.attachBtn.disabled = !ok;
+    els.attachBtn.title = ok ? '添加图片' : '当前模型不支持图片';
+    if (!ok && state.pendingImages.length) {
+      state.pendingImages = [];
+      renderAttachments();
+    }
+  }
+
   function updateSendButton() {
     var hasText = els.input.value.trim().length > 0;
-    els.sendBtn.disabled = !hasText && !state.sending;
+    var hasImages = state.pendingImages.length > 0;
+    els.sendBtn.disabled = !(hasText || hasImages) && !state.sending;
     els.sendBtn.classList.toggle('sending', state.sending);
     els.sendBtn.setAttribute('aria-label', state.sending ? '停止' : '发送');
   }
@@ -237,24 +375,17 @@
     els.input.style.height = Math.min(els.input.scrollHeight, 160) + 'px';
   }
 
-  function showError(text) {
+  function showError(text, retryable) {
     if (!text) text = '请求失败';
     els.errorText.textContent = text;
     els.errorBar.hidden = false;
-  }
-
-  function describeHttpError(status, raw) {
-    if (!raw) return 'HTTP ' + status;
-    try {
-      var json = JSON.parse(raw);
-      if (json && json.error && json.error.message) return 'HTTP ' + status + '：' + json.error.message;
-      if (json && json.message) return 'HTTP ' + status + '：' + json.message;
-    } catch (e) { /* 不是 JSON */ }
-    return 'HTTP ' + status + '：' + raw.slice(0, 300);
+    state.canRetry = !!retryable;
+    els.retryBtn.hidden = !retryable;
   }
 
   function hideError() {
     els.errorBar.hidden = true;
+    state.canRetry = false;
   }
 
   function setHasMessages(has) {
@@ -267,8 +398,28 @@
     if (force || nearBottom) m.scrollTop = m.scrollHeight;
   }
 
-  /* ---------------- 消息渲染 ---------------- */
+  /* ---------------- 上下文用量 ---------------- */
 
+  function updateContextBar() {
+    var session = currentSession();
+    var used = null;
+    if (session) {
+      for (var i = session.messages.length - 1; i >= 0; i--) {
+        var m = session.messages[i];
+        if (m.usage && m.usage.total) { used = m.usage.total; break; }
+      }
+    }
+    if (!used) {
+      els.contextLine.hidden = true;
+      return;
+    }
+    var max = modelMeta(state.settings.model).context_window || 1048576;
+    var pct = Math.min(1, used / max);
+    els.contextLine.hidden = false;
+    els.contextText.textContent = '上下文 ' + formatTokens(used) + ' / ' + formatTokens(max);
+    els.contextFill.style.width = (pct * 100).toFixed(2) + '%';
+    els.contextLine.classList.toggle('warn', pct >= 0.8);
+  }
 
   /* ---------------- Markdown 渲染 ---------------- */
 
@@ -338,9 +489,7 @@
     actions.className = 'code-actions';
 
     var lineCount = code.split('\n').length;
-    var collapsible = lineCount > 14;
-
-    if (collapsible) {
+    if (lineCount > 14) {
       wrap.classList.add('collapsed');
       var toggle = document.createElement('button');
       toggle.type = 'button';
@@ -393,7 +542,6 @@
     while (i < lines.length) {
       var line = lines[i];
 
-      /* 围栏代码块（流式中未闭合也按代码块渲染） */
       var fence = line.match(/^\s*```(.*)$/);
       if (fence) {
         var lang = fence[1].trim().split(/\s+/)[0];
@@ -484,7 +632,6 @@
         continue;
       }
 
-      /* 普通段落 */
       var paragraphs = [];
       while (i < lines.length &&
         !/^\s*$/.test(lines[i]) &&
@@ -505,13 +652,73 @@
     return frag;
   }
 
-  function appendUserNode(text, animate) {
+  /* ---------------- 消息渲染 ---------------- */
+
+  function messageActions(message, index) {
+    var row = document.createElement('div');
+    row.className = 'msg-actions';
+
+    function add(label, act) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'msg-act';
+      btn.textContent = label;
+      btn.dataset.act = act;
+      btn.dataset.index = String(index);
+      row.appendChild(btn);
+    }
+
+    add('复制', 'copy');
+    if (message.role === 'user') {
+      add('编辑', 'edit');
+    } else {
+      add('重新生成', 'regen');
+    }
+    add('删除', 'delete');
+
+    if (message.role === 'assistant') {
+      var meta = document.createElement('span');
+      meta.className = 'msg-meta';
+      var bits = [];
+      if (message.usage && message.usage.total) {
+        bits.push('输入 ' + formatTokens(message.usage.input) + ' · 输出 ' + formatTokens(message.usage.output));
+      }
+      if (message.seconds != null) bits.push(message.seconds + ' 秒');
+      meta.textContent = bits.join(' · ');
+      row.appendChild(meta);
+    }
+
+    return row;
+  }
+
+  function appendUserNode(message, index, animate) {
     var row = document.createElement('div');
     row.className = 'msg user' + (animate === false ? ' no-anim' : '');
+
     var bubble = document.createElement('div');
     bubble.className = 'bubble';
-    bubble.textContent = text;
+
+    if (message.images && message.images.length) {
+      var gallery = document.createElement('div');
+      gallery.className = 'bubble-images';
+      message.images.forEach(function (src) {
+        var img = document.createElement('img');
+        img.src = src;
+        img.alt = '图片';
+        img.addEventListener('click', function () { openImagePreview(src); });
+        gallery.appendChild(img);
+      });
+      bubble.appendChild(gallery);
+    }
+
+    if (message.content) {
+      var text = document.createElement('div');
+      text.textContent = message.content;
+      bubble.appendChild(text);
+    }
+
     row.appendChild(bubble);
+    if (index != null) row.appendChild(messageActions(message, index));
     els.messages.appendChild(row);
     return row;
   }
@@ -522,7 +729,7 @@
     return h.seconds != null ? '已深度思考（用时 ' + h.seconds + ' 秒）' : '已深度思考';
   }
 
-  function createAssistantNode(msg, animate) {
+  function createAssistantNode(message, index, animate) {
     var el = document.createElement('div');
     el.className = 'msg assistant' + (animate === false ? ' no-anim' : '');
 
@@ -569,12 +776,13 @@
       h.thinking.classList.toggle('open', h.open);
     });
 
-    if (msg) {
-      h.reasoning = msg.reasoning || '';
-      h.content = msg.content || '';
-      h.seconds = (typeof msg.seconds === 'number') ? msg.seconds : null;
+    if (message) {
+      h.reasoning = message.reasoning || '';
+      h.content = message.content || '';
+      h.seconds = (typeof message.seconds === 'number') ? message.seconds : null;
       h.streaming = false;
       paintHandle(h);
+      if (index != null) el.appendChild(messageActions(message, index));
     }
     return h;
   }
@@ -622,15 +830,97 @@
     if (!session || !session.messages.length) {
       setHasMessages(false);
       els.messages.scrollTop = 0;
+      updateContextBar();
       return;
     }
     setHasMessages(true);
-    session.messages.forEach(function (m) {
-      if (m.role === 'user') appendUserNode(m.content, false);
-      else createAssistantNode(m, false);
+    session.messages.forEach(function (m, index) {
+      if (m.role === 'user') appendUserNode(m, index, false);
+      else createAssistantNode(m, index, false);
     });
     scrollToBottom(true);
+    updateContextBar();
   }
+
+  /* ---------------- 图片 ---------------- */
+
+  function renderAttachments() {
+    els.attachments.innerHTML = '';
+    els.attachments.hidden = state.pendingImages.length === 0;
+    state.pendingImages.forEach(function (img, index) {
+      var wrap = document.createElement('div');
+      wrap.className = 'attachment';
+
+      var el = document.createElement('img');
+      el.src = img.dataUrl;
+      el.alt = '待发送图片';
+
+      var rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'remove';
+      rm.textContent = '×';
+      rm.addEventListener('click', function () {
+        state.pendingImages.splice(index, 1);
+        renderAttachments();
+        updateSendButton();
+      });
+
+      wrap.appendChild(el);
+      wrap.appendChild(rm);
+      els.attachments.appendChild(wrap);
+    });
+    updateSendButton();
+  }
+
+  function openImagePreview(src) {
+    var mask = document.createElement('div');
+    mask.className = 'image-preview';
+    var img = document.createElement('img');
+    img.src = src;
+    mask.appendChild(img);
+    mask.addEventListener('click', function () { mask.remove(); });
+    document.body.appendChild(mask);
+  }
+
+  function pickImage() {
+    if (state.sending) return;
+    if (!supportsImages()) {
+      showError('当前模型不支持图片，切到 deepseek-flash 试试');
+      return;
+    }
+    if (state.pendingImages.length >= MAX_IMAGES_PER_MESSAGE) {
+      showError('单条消息最多 ' + MAX_IMAGES_PER_MESSAGE + ' 张图片');
+      return;
+    }
+    if (window.Android && window.Android.pickImage) {
+      window.Android.pickImage();
+      return;
+    }
+    // 浏览器预览回退
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        state.pendingImages.push({ dataUrl: reader.result });
+        renderAttachments();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
+  window.__onImagePicked = function (dataUrl) {
+    if (dataUrl) {
+      state.pendingImages.push({ dataUrl: dataUrl });
+      renderAttachments();
+    }
+  };
+  window.__onImagePickCancelled = function () { /* 用户取消 */ };
+  window.__onImagePickError = function (message) { showError(message || '图片读取失败'); };
 
   /* ---------------- 会话抽屉 ---------------- */
 
@@ -723,6 +1013,7 @@
     renderSessionList();
     els.drawerBackdrop.classList.add('open');
     els.drawer.classList.add('open');
+    fetchModels(false);
   }
 
   function closeDrawer() {
@@ -749,6 +1040,7 @@
     persistCurrent();
     els.messages.innerHTML = '';
     setHasMessages(false);
+    updateContextBar();
     renderSessionList();
     closeDrawer();
     els.input.focus();
@@ -807,7 +1099,7 @@
     setTimeout(function () { els.toast.hidden = true; }, 260);
   }
 
-  /* ---------------- 发送 ---------------- */
+  /* ---------------- 发送 / 重试 / 重新生成 ---------------- */
 
   function setSendingUI(sending) {
     els.sendBtn.classList.toggle('sending', sending);
@@ -822,70 +1114,90 @@
     }
   }
 
-  async function send() {
-    var text = els.input.value.trim();
-    if (!text || state.sending) return;
-
-    if (!state.settings.apiKey) {
-      showError('先去「设置」里填 API Key');
-      openSettings();
-      return;
+  function buildApiMessages(session) {
+    var out = [];
+    if (state.settings.systemPrompt.trim()) {
+      out.push({ role: 'system', content: state.settings.systemPrompt.trim() });
     }
+    session.messages.forEach(function (m) {
+      if (m.role === 'user') {
+        var images = m.images || [];
+        if (images.length) {
+          var parts = [{ type: 'text', text: m.content || '请描述这张图片' }];
+          images.forEach(function (src) {
+            parts.push({ type: 'image_url', image_url: { url: src } });
+          });
+          out.push({ role: 'user', content: parts });
+        } else if (m.content) {
+          out.push({ role: 'user', content: m.content });
+        }
+      } else if (m.content) {
+        out.push({ role: 'assistant', content: m.content });
+      }
+    });
+    return out;
+  }
 
+  function describeHttpError(status, raw) {
+    if (!raw) return 'HTTP ' + status;
+    try {
+      var json = JSON.parse(raw);
+      if (json && json.error && json.error.message) return 'HTTP ' + status + '：' + json.error.message;
+      if (json && json.message) return 'HTTP ' + status + '：' + json.message;
+    } catch (e) { /* 不是 JSON */ }
+    return 'HTTP ' + status + '：' + raw.slice(0, 300);
+  }
+
+  async function runTurn(session) {
     hideError();
-    closeDrawer();
-    els.input.value = '';
-    autosize();
     state.sending = true;
     setSendingUI(true);
 
-    var session = ensureSession(text);
-    session.messages.push({ role: 'user', content: text, ts: Date.now() });
-    session.updatedAt = Date.now();
-    trimMessages(session);
-    persistSessions();
-
-    appendUserNode(text);
-    setHasMessages(true);
-
-    var handle = createAssistantNode(null);
+    renderCurrent();
+    var handle = createAssistantNode(null, null);
     handle.streaming = true;
     state.active = handle;
     paintHandle(handle);
     scrollToBottom(true);
 
-    var payloadMessages = [];
-    if (state.settings.systemPrompt.trim()) {
-      payloadMessages.push({ role: 'system', content: state.settings.systemPrompt.trim() });
-    }
-    session.messages.forEach(function (m) {
-      if (m.role === 'user' || (m.content && m.content.length)) {
-        payloadMessages.push({ role: m.role, content: m.content });
-      }
-    });
-
     var body = {
       model: state.settings.model.trim() || 'deepseek-flash',
       stream: true,
-      messages: payloadMessages,
+      messages: buildApiMessages(session),
+      stream_options: { include_usage: true },
       thinking: { type: state.settings.thinking ? 'enabled' : 'disabled' }
     };
     if (state.settings.thinking) {
-      body.reasoning_effort = state.settings.effort;
+      body.reasoning_effort = effectiveEffort();
     }
 
     var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
     var startedAt = performance.now();
-    var firstContentAt = null;
     var firstByteAt = null;
+    var firstContentAt = null;
     var timedOut = false;
+    var idleTimedOut = false;
+    var usage = null;
+    var doneReceived = false;
+
     state.controller = new AbortController();
     var firstByteTimer = setTimeout(function () {
       if (firstByteAt === null && state.controller) {
         timedOut = true;
         state.controller.abort();
       }
-    }, 120000);
+    }, FIRST_BYTE_TIMEOUT);
+
+    var idleTimer = null;
+    function armIdleTimer() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(function () {
+        if (state.controller) {
+          idleTimedOut = true;
+          state.controller.abort();
+        }
+      }, IDLE_TIMEOUT);
+    }
 
     try {
       var response = await fetch(url, {
@@ -904,19 +1216,17 @@
         try { raw = await response.text(); } catch (e) { /* ignore */ }
         throw new Error(describeHttpError(response.status, raw));
       }
-      if (!response.body) {
-        throw new Error('当前 WebView 不支持流式读取，请更新系统 WebView');
-      }
+      if (!response.body) throw new Error('当前 WebView 不支持流式读取，请更新系统 WebView');
 
       var reader = response.body.getReader();
       var decoder = new TextDecoder();
       var buffer = '';
-      var doneReceived = false;
 
       while (true) {
         var chunk = await reader.read();
         if (chunk.done) break;
         if (firstByteAt === null) firstByteAt = performance.now();
+        armIdleTimer();
 
         buffer += decoder.decode(chunk.value, { stream: true });
 
@@ -932,6 +1242,8 @@
 
           var json;
           try { json = JSON.parse(data); } catch (e) { continue; }
+
+          if (json.usage) usage = json.usage;
 
           var delta = json.choices && json.choices[0] && json.choices[0].delta;
           if (!delta) continue;
@@ -950,29 +1262,21 @@
       }
     } catch (err) {
       if (timedOut) {
-        showError('请求超时：120 秒内没有收到任何响应');
-        if (!handle.content && !handle.reasoning) {
-          handle.el.remove();
-          session.messages.pop();
-          persistSessions();
-        }
+        showError('请求超时：120 秒内没有收到任何响应', true);
+      } else if (idleTimedOut) {
+        showError('连接中断：90 秒没有收到新内容', true);
       } else if (err && err.name === 'AbortError') {
-        // 用户停止：保留已生成内容
+        // 用户主动停止，保留半截内容
       } else {
-        showError((err && err.message) ? err.message : '请求失败');
-        if (!handle.content && !handle.reasoning) {
-          handle.el.remove();
-          session.messages.pop();
-          persistSessions();
-        }
+        showError((err && err.message) ? err.message : '请求失败', true);
       }
     } finally {
       clearTimeout(firstByteTimer);
+      clearTimeout(idleTimer);
+
       handle.streaming = false;
       handle.seconds = Math.max(1, Math.round(((firstContentAt || performance.now()) - startedAt) / 1000));
       paintHandle(handle);
-      handle.thinkingTitle.textContent = thinkingTitleFor(handle);
-      handle.thinking.classList.remove('thinking-live');
 
       if (handle.content || handle.reasoning) {
         session.messages.push({
@@ -980,6 +1284,11 @@
           content: handle.content,
           reasoning: handle.reasoning,
           seconds: handle.seconds,
+          usage: usage ? {
+            input: usage.prompt_tokens,
+            output: usage.completion_tokens,
+            total: usage.total_tokens
+          } : null,
           ts: Date.now()
         });
         trimMessages(session);
@@ -992,8 +1301,115 @@
       state.controller = null;
       state.active = null;
       setSendingUI(false);
-      updateSendButton();
+      renderCurrent();
+      updateContextBar();
       scrollToBottom(true);
+    }
+  }
+
+  async function send() {
+    var text = els.input.value.trim();
+    var images = state.pendingImages.map(function (img) { return img.dataUrl; });
+    if ((!text && !images.length) || state.sending) return;
+
+    if (!state.settings.apiKey) {
+      showError('先去「设置」里填 API Key');
+      openSettings();
+      return;
+    }
+
+    closeDrawer();
+    els.input.value = '';
+    autosize();
+    state.pendingImages = [];
+    renderAttachments();
+
+    var session = ensureSession(text || '[图片]');
+    var message = { role: 'user', content: text, ts: Date.now() };
+    if (images.length) message.images = images;
+    session.messages.push(message);
+    session.updatedAt = Date.now();
+    trimMessages(session);
+    persistSessions();
+    renderSessionList();
+
+    await runTurn(session);
+  }
+
+  function regenerate(index) {
+    if (state.sending) return;
+    var session = currentSession();
+    if (!session) return;
+    var userIndex = index;
+    while (userIndex >= 0 && session.messages[userIndex].role !== 'user') userIndex--;
+    if (userIndex < 0) return;
+
+    session.messages = session.messages.slice(0, userIndex + 1);
+    session.updatedAt = Date.now();
+    persistSessions();
+    renderCurrent();
+    runTurn(session);
+  }
+
+  function editMessage(index) {
+    if (state.sending) return;
+    var session = currentSession();
+    if (!session) return;
+    var m = session.messages[index];
+    if (!m || m.role !== 'user') return;
+
+    session.messages = session.messages.slice(0, index);
+    persistSessions();
+
+    els.input.value = m.content || '';
+    state.pendingImages = (m.images || []).map(function (src) { return { dataUrl: src }; });
+    renderAttachments();
+    autosize();
+    renderCurrent();
+    els.input.focus();
+  }
+
+  function deleteMessage(index) {
+    if (state.sending) return;
+    var session = currentSession();
+    if (!session) return;
+    session.messages.splice(index, 1);
+    session.updatedAt = Date.now();
+    persistSessions();
+    renderCurrent();
+  }
+
+  function retry() {
+    if (state.sending) return;
+    var session = currentSession();
+    if (!session || !session.messages.length) return;
+    var i = session.messages.length - 1;
+    while (i >= 0 && session.messages[i].role !== 'user') i--;
+    if (i < 0) return;
+
+    session.messages = session.messages.slice(0, i + 1);
+    session.updatedAt = Date.now();
+    persistSessions();
+    hideError();
+    renderCurrent();
+    runTurn(session);
+  }
+
+  function handleMessageAction(action, index) {
+    var session = currentSession();
+    if (!session) return;
+    var message = session.messages[index];
+    if (!message) return;
+
+    if (action === 'copy') {
+      copyText(message.content || '');
+      showToast('已复制');
+    } else if (action === 'delete') {
+      deleteMessage(index);
+    } else if (action === 'edit') {
+      editMessage(index);
+    } else if (action === 'regen') {
+      regenerate(index);
     }
   }
 
@@ -1010,7 +1426,59 @@
     els.settingsSheet.classList.remove('open');
   }
 
+  function renderModelSheet() {
+    els.modelList.innerHTML = '';
+    var list = (state.models.list && state.models.list.length) ? state.models.list : FALLBACK_MODELS;
+
+    list.forEach(function (meta) {
+      var item = document.createElement('button');
+      item.className = 'sheet-item' + (meta.id === state.settings.model ? ' selected' : '');
+      item.dataset.model = meta.id;
+
+      var main = document.createElement('div');
+      main.className = 'model-main';
+
+      var name = document.createElement('div');
+      name.className = 'model-name';
+      name.textContent = meta.name || meta.id;
+
+      var tags = document.createElement('div');
+      tags.className = 'model-tags';
+      var bits = [];
+      if (meta.context_window) bits.push('上下文 ' + formatTokens(meta.context_window));
+      var mods = (meta.input_modalities || ['text']).map(function (x) { return x === 'image' ? '图片' : '文本'; });
+      bits.push(mods.join('+'));
+      if (meta.effort && meta.effort.supported_levels) bits.push('思考 ' + meta.effort.supported_levels.join('/'));
+      tags.textContent = bits.join(' · ');
+
+      main.appendChild(name);
+      main.appendChild(tags);
+
+      var check = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      check.setAttribute('class', 'ico check');
+      check.setAttribute('viewBox', '0 0 24 24');
+      var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M4 12.5l5 5L20 6.5');
+      check.appendChild(path);
+
+      item.appendChild(main);
+      item.appendChild(check);
+      item.addEventListener('click', function () {
+        state.settings.model = meta.id;
+        var levels = effortLevels();
+        if (levels.indexOf(state.settings.effort) < 0) state.settings.effort = levels[levels.length - 1];
+        saveSettings();
+        syncSettingUI();
+        closeModelSheet();
+      });
+
+      els.modelList.appendChild(item);
+    });
+  }
+
   function openModelSheet() {
+    renderModelSheet();
+    fetchModels(true);
     els.modelBackdrop.classList.add('open');
     els.modelSheet.classList.add('open');
   }
@@ -1028,6 +1496,8 @@
     saveSettings();
     syncSettingUI();
     closeSettings();
+    fetchModels(true);
+    updateContextBar();
   }
 
   /* ---------------- 事件绑定 ---------------- */
@@ -1045,6 +1515,8 @@
     if (state.sending) stopStreaming();
     else send();
   });
+
+  els.attachBtn.addEventListener('click', pickImage);
 
   els.thinkBtn.addEventListener('click', function () {
     state.settings.thinking = !state.settings.thinking;
@@ -1070,7 +1542,16 @@
   });
 
   els.messages.addEventListener('click', function (event) {
-    var link = event.target && event.target.closest ? event.target.closest('a') : null;
+    var target = event.target;
+    if (!target) return;
+
+    var actionBtn = target.closest ? target.closest('[data-act]') : null;
+    if (actionBtn) {
+      handleMessageAction(actionBtn.dataset.act, parseInt(actionBtn.dataset.index, 10));
+      return;
+    }
+
+    var link = target.closest ? target.closest('a') : null;
     if (link && link.href) {
       event.preventDefault();
       openExternal(link.href);
@@ -1089,15 +1570,7 @@
   });
 
   els.errorClose.addEventListener('click', hideError);
-
-  Array.prototype.forEach.call(els.modelSheet.querySelectorAll('.sheet-item[data-model]'), function (btn) {
-    btn.addEventListener('click', function () {
-      state.settings.model = btn.dataset.model;
-      saveSettings();
-      syncSettingUI();
-      closeModelSheet();
-    });
-  });
+  els.retryBtn.addEventListener('click', retry);
 
   Array.prototype.forEach.call(els.themeChips.querySelectorAll('.chip'), function (btn) {
     btn.addEventListener('click', function () {
@@ -1111,14 +1584,8 @@
     btn.addEventListener('click', function () {
       state.settings.model = btn.dataset.modelChip;
       els.modelInput.value = state.settings.model;
-      saveSettings();
-      syncSettingUI();
-    });
-  });
-
-  Array.prototype.forEach.call(els.effortChips.querySelectorAll('.chip'), function (btn) {
-    btn.addEventListener('click', function () {
-      state.settings.effort = btn.dataset.effort;
+      var levels = effortLevels();
+      if (levels.indexOf(state.settings.effort) < 0) state.settings.effort = levels[levels.length - 1];
       saveSettings();
       syncSettingUI();
     });
@@ -1136,17 +1603,21 @@
   autosize();
   updateSendButton();
   hideError();
+  renderAttachments();
+  renderModelSheet();
+  renderEffortChips();
+  syncModelTools();
 
   if (state.currentId && !currentSession()) state.currentId = null;
   if (!state.currentId && state.sessions.length) {
-    // 上次最后在用的会话
     var latest = state.sessions.slice().sort(function (a, b) { return b.updatedAt - a.updatedAt; })[0];
     state.currentId = latest ? latest.id : null;
   }
   renderCurrent();
   renderSessionList();
+  updateContextBar();
+  setTimeout(function () { fetchModels(false); }, 600);
 
-  /* 启动加载层：首屏绘制完成 + 最短停留后淡出 */
   (function dismissBoot() {
     var boot = $('boot');
     if (!boot) return;

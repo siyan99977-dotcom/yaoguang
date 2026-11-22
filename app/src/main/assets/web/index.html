@@ -89,13 +89,22 @@
 
   <div class="error-bar" id="errorBar" hidden>
     <span id="errorText"></span>
+    <button id="retryBtn" class="retry-btn">重试</button>
     <button id="errorClose">关闭</button>
   </div>
 
   <footer class="composer">
+    <div class="context-line" id="contextLine" hidden>
+      <span id="contextText"></span>
+      <span class="context-track"><i id="contextFill"></i></span>
+    </div>
     <div class="input-card" id="inputCard">
+      <div class="attachments" id="attachments" hidden></div>
       <textarea id="input" rows="1" placeholder="给瑶光发送消息" enterkeyhint="send"></textarea>
       <div class="function-row">
+        <button class="icon-btn attach-btn" id="attachBtn" aria-label="添加图片">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5.2-5.2a2 2 0 0 0-2.8 0L4 20"/></svg>
+        </button>
         <button class="pill" id="thinkBtn">
           <svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.8h5.2l.1-.8c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/>
@@ -123,12 +132,7 @@
 <div class="sheet sheet-sm" id="modelSheet" role="dialog" aria-label="选择模型">
   <div class="sheet-handle"></div>
   <div class="sheet-title">选择模型</div>
-  <button class="sheet-item" data-model="deepseek-flash">
-    <span>deepseek-flash</span><svg class="ico check" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
-  </button>
-  <button class="sheet-item" data-model="deepseek-v4-pro">
-    <span>deepseek-v4-pro</span><svg class="ico check" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
-  </button>
+  <div id="modelList"></div>
   <button class="sheet-item" id="customModelBtn">
     <span>自定义模型…</span>
   </button>
