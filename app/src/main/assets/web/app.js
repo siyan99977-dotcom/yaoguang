@@ -242,6 +242,16 @@
     els.errorBar.hidden = false;
   }
 
+  function describeHttpError(status, raw) {
+    if (!raw) return 'HTTP ' + status;
+    try {
+      var json = JSON.parse(raw);
+      if (json && json.error && json.error.message) return 'HTTP ' + status + '：' + json.error.message;
+      if (json && json.message) return 'HTTP ' + status + '：' + json.message;
+    } catch (e) { /* 不是 JSON */ }
+    return 'HTTP ' + status + '：' + raw.slice(0, 300);
+  }
+
   function hideError() {
     els.errorBar.hidden = true;
   }
@@ -589,7 +599,15 @@
     var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
     var startedAt = performance.now();
     var firstContentAt = null;
+    var firstByteAt = null;
+    var timedOut = false;
     state.controller = new AbortController();
+    var firstByteTimer = setTimeout(function () {
+      if (firstByteAt === null && state.controller) {
+        timedOut = true;
+        state.controller.abort();
+      }
+    }, 120000);
 
     try {
       var response = await fetch(url, {
@@ -604,9 +622,9 @@
       });
 
       if (!response.ok) {
-        var detail = '';
-        try { detail = (await response.text()).slice(0, 500); } catch (e) { /* ignore */ }
-        throw new Error('HTTP ' + response.status + (detail ? '\n' + detail : ''));
+        var raw = '';
+        try { raw = await response.text(); } catch (e) { /* ignore */ }
+        throw new Error(describeHttpError(response.status, raw));
       }
       if (!response.body) {
         throw new Error('当前 WebView 不支持流式读取，请更新系统 WebView');
@@ -615,10 +633,12 @@
       var reader = response.body.getReader();
       var decoder = new TextDecoder();
       var buffer = '';
+      var doneReceived = false;
 
       while (true) {
         var chunk = await reader.read();
         if (chunk.done) break;
+        if (firstByteAt === null) firstByteAt = performance.now();
 
         buffer += decoder.decode(chunk.value, { stream: true });
 
@@ -629,7 +649,8 @@
           if (line.indexOf('data:') !== 0) continue;
 
           var data = line.slice(5).trim();
-          if (!data || data === '[DONE]') continue;
+          if (!data) continue;
+          if (data === '[DONE]') { doneReceived = true; break; }
 
           var json;
           try { json = JSON.parse(data); } catch (e) { continue; }
@@ -647,9 +668,17 @@
             scheduleFlush();
           }
         }
+        if (doneReceived) break;
       }
     } catch (err) {
-      if (err && err.name === 'AbortError') {
+      if (timedOut) {
+        showError('请求超时：120 秒内没有收到任何响应');
+        if (!handle.content && !handle.reasoning) {
+          handle.el.remove();
+          session.messages.pop();
+          persistSessions();
+        }
+      } else if (err && err.name === 'AbortError') {
         // 用户停止：保留已生成内容
       } else {
         showError((err && err.message) ? err.message : '请求失败');
@@ -660,6 +689,7 @@
         }
       }
     } finally {
+      clearTimeout(firstByteTimer);
       handle.streaming = false;
       handle.seconds = Math.max(1, Math.round(((firstContentAt || performance.now()) - startedAt) / 1000));
       paintHandle(handle);
