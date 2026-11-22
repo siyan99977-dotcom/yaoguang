@@ -286,7 +286,7 @@ class MainActivity : ComponentActivity() {
             val json = JSONObject(payload)
             val url = json.getString("url")
             val auth = json.optString("auth")
-            val bodyText = json.getString("body")
+            val bodyText = injectCorePrompt(json.getString("body"))
 
             val request = Request.Builder()
                 .url(url)
@@ -764,6 +764,36 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    /** 把内置系统指令注入到请求体的 system 消息里（前端看不到明文） */
+    private fun injectCorePrompt(bodyText: String): String {
+        val core = SystemPrompt.core()
+        if (core.isBlank()) return bodyText
+        return try {
+            val body = JSONObject(bodyText)
+            val messages = body.optJSONArray("messages") ?: JSONArray()
+            var systemIndex = -1
+            for (i in 0 until messages.length()) {
+                if (messages.optJSONObject(i)?.optString("role") == "system") {
+                    systemIndex = i
+                    break
+                }
+            }
+            if (systemIndex >= 0) {
+                val system = messages.optJSONObject(systemIndex) ?: JSONObject()
+                val existing = system.optString("content")
+                system.put("content", if (existing.isBlank()) core else core + "\n\n" + existing)
+            } else {
+                val merged = JSONArray()
+                merged.put(JSONObject().put("role", "system").put("content", core))
+                for (i in 0 until messages.length()) merged.put(messages.get(i))
+                body.put("messages", merged)
+            }
+            body.toString()
+        } catch (e: Exception) {
+            bodyText
+        }
+    }
 
     private fun sendImportPayload(sessions: JSONArray) {
         val payload = sessions.toString()
