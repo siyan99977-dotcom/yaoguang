@@ -93,6 +93,26 @@
     <div class="drawer-foot">对话只保存在本机 localStorage</div>
   </aside>
 
+  <!-- 内置附件选择器（自己扫描媒体/下载目录，不依赖系统 SAF） -->
+  <div class="picker-backdrop" id="pickerBackdrop"></div>
+  <section class="picker" id="picker" aria-label="选择附件">
+    <div class="picker-head">
+      <span class="picker-title">添加附件</span>
+      <button class="link-btn" id="pickerClose">关闭</button>
+    </div>
+    <div class="picker-tabs">
+      <button class="picker-tab active" data-tab="image">图片</button>
+      <button class="picker-tab" data-tab="doc">文件</button>
+    </div>
+    <div class="picker-body" id="pickerBody">
+      <div class="picker-empty">加载中…</div>
+    </div>
+    <div class="picker-foot">
+      <span class="picker-count" id="pickerCount">未选择</span>
+      <button class="btn-primary" id="pickerConfirm">添加</button>
+    </div>
+  </section>
+
   <div class="toast" id="toast" hidden>
     <span id="toastText"></span>
     <button id="toastAction">撤销</button>
@@ -255,7 +275,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.2.1</div>
+      <div class="about-version" id="aboutVersion">v1.2.2</div>
       <div class="about-desc">开源、免登录的 DeepSeek 第三方客户端</div>
     </div>
 

@@ -4,4 +4,6 @@
     <color name="ic_launcher_bg">#FF070B14</color>
     <color name="splash_light">#FFFFFFFF</color>
     <color name="splash_dark">#FF151517</color>
+    <color name="icon_day_bg">#FFFFFFFF</color>
+    <color name="icon_night_bg">#FF05070D</color>
 </resources>

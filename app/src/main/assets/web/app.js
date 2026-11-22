@@ -44,6 +44,9 @@
     pendingImages: [],
     pendingFiles: [],
     uploading: false,
+    pickerTab: 'image',
+    pickerData: { image: null, doc: null },
+    pickerSelected: { image: null, doc: null },
     sending: false,
     compacting: false,
     controller: null,
@@ -66,6 +69,12 @@
     menuBtn: $('menuBtn'),
     attachBtn: $('attachBtn'),
     filePicker: $('filePicker'),
+    picker: $('picker'),
+    pickerBackdrop: $('pickerBackdrop'),
+    pickerBody: $('pickerBody'),
+    pickerCount: $('pickerCount'),
+    pickerConfirm: $('pickerConfirm'),
+    pickerClose: $('pickerClose'),
     attachments: $('attachments'),
     contextLine: $('contextLine'),
     contextText: $('contextText'),
@@ -1323,7 +1332,219 @@
 
   function openPicker() {
     if (state.sending || state.compacting || state.uploading) return;
+
+    if (window.Android && window.Android.listMedia) {
+      if (window.Android.hasMediaPermission && !window.Android.hasMediaPermission()) {
+        window.Android.requestMediaPermission();
+        return;
+      }
+      showPicker();
+      return;
+    }
+    // 浏览器预览 / 老版本回退到系统文件选择器
     if (els.filePicker) els.filePicker.click();
+  }
+
+  function showPicker() {
+    state.pickerSelected = { image: new Set(), doc: new Set() };
+    els.pickerTab = 'image';
+    els.pickerBackdrop.classList.add('open');
+    els.picker.classList.add('open');
+    syncPickerTabs();
+    loadMedia('image');
+    loadMedia('doc');
+    renderPicker();
+    updatePickerCount();
+  }
+
+  function closePicker() {
+    els.pickerBackdrop.classList.remove('open');
+    els.picker.classList.remove('open');
+  }
+
+  function loadMedia(kind) {
+    state.pickerData[kind] = null;
+    if (!(window.Android && window.Android.listMedia)) {
+      state.pickerData[kind] = [];
+      renderPicker();
+      return;
+    }
+    window.Android.listMedia(kind);
+  }
+
+  window.__onPermissionResult = function (granted) {
+    if (!granted) showToast('未授权相册，仍可浏览「下载」目录里的文件');
+    showPicker();
+  };
+
+  window.__onMediaList = function (kind, json) {
+    try {
+      state.pickerData[kind] = JSON.parse(json || '[]');
+    } catch (e) {
+      state.pickerData[kind] = [];
+    }
+    if (state.pickerTab === kind) renderPicker();
+    updatePickerCount();
+  };
+
+  window.__onImagesPicked = function (json) {
+    var items = [];
+    try { items = JSON.parse(json || '[]'); } catch (e) { items = []; }
+    items.forEach(function (item) {
+      if (item && item.dataUrl) state.pendingImages.push({ dataUrl: item.dataUrl, name: item.name || '图片' });
+    });
+    renderAttachments();
+    if (items.length) showToast('已添加 ' + items.length + ' 张图片');
+  };
+
+  window.__onPickerError = function (message) {
+    showError(message || '读取失败');
+  };
+
+  function syncPickerTabs() {
+    Array.prototype.forEach.call(document.querySelectorAll('.picker-tab'), function (tab) {
+      tab.classList.toggle('active', tab.dataset.tab === state.pickerTab);
+    });
+  }
+
+  function selectedCount() {
+    return (state.pickerSelected.image ? state.pickerSelected.image.size : 0) +
+      (state.pickerSelected.doc ? state.pickerSelected.doc.size : 0);
+  }
+
+  function updatePickerCount() {
+    var count = selectedCount();
+    els.pickerCount.textContent = count ? ('已选 ' + count + ' 个') : '未选择';
+    els.pickerConfirm.disabled = count === 0;
+    els.pickerConfirm.style.opacity = count === 0 ? '.45' : '1';
+  }
+
+  function togglePickerItem(kind, uri) {
+    var set = state.pickerSelected[kind];
+    if (!set) return;
+    if (set.has(uri)) {
+      set.delete(uri);
+    } else {
+      if (attachmentCount() + selectedCount() >= 6) {
+        showError('最多 6 个附件');
+        return;
+      }
+      set.add(uri);
+    }
+    renderPicker();
+    updatePickerCount();
+  }
+
+  function renderPicker() {
+    var kind = state.pickerTab;
+    var data = state.pickerData[kind];
+    els.pickerBody.innerHTML = '';
+
+    if (data === null) {
+      els.pickerBody.appendChild(makePickerMessage('正在读取本机文件…'));
+      return;
+    }
+    if (!data.length) {
+      els.pickerBody.appendChild(makePickerMessage(
+        kind === 'image'
+          ? '没有找到图片。若未授权相册，请重新点击附件按钮并允许访问。'
+          : '没有在「下载」目录找到支持的文档（PDF / Word / PPT / 文本 / 表格）。'
+      ));
+      return;
+    }
+
+    if (kind === 'image') {
+      var grid = document.createElement('div');
+      grid.className = 'picker-grid';
+      data.forEach(function (item) {
+        var cell = document.createElement('div');
+        cell.className = 'picker-item' + (state.pickerSelected.image.has(item.uri) ? ' selected' : '');
+        var img = document.createElement('img');
+        img.alt = item.name || '图片';
+        if (item.thumb) img.src = 'data:image/jpeg;base64,' + item.thumb;
+        var check = document.createElement('span');
+        check.className = 'check';
+        check.textContent = '✓';
+        cell.appendChild(img);
+        cell.appendChild(check);
+        cell.addEventListener('click', function () { togglePickerItem('image', item.uri); });
+        grid.appendChild(cell);
+      });
+      els.pickerBody.appendChild(grid);
+    } else {
+      data.forEach(function (item) {
+        var row = document.createElement('div');
+        row.className = 'picker-file' + (state.pickerSelected.doc.has(item.uri) ? ' selected' : '');
+
+        var icon = document.createElement('span');
+        icon.className = 'file-icon';
+        icon.innerHTML = FILE_ICON_SVG;
+
+        var meta = document.createElement('div');
+        meta.className = 'file-meta';
+        var name = document.createElement('span');
+        name.className = 'file-name';
+        name.textContent = item.name || '文件';
+        var size = document.createElement('span');
+        size.className = 'file-size';
+        size.textContent = formatSize(item.size);
+        meta.appendChild(name);
+        meta.appendChild(size);
+
+        row.appendChild(icon);
+        row.appendChild(meta);
+        row.addEventListener('click', function () { togglePickerItem('doc', item.uri); });
+        els.pickerBody.appendChild(row);
+      });
+    }
+  }
+
+  function makePickerMessage(text) {
+    var el = document.createElement('div');
+    el.className = 'picker-empty';
+    el.textContent = text;
+    return el;
+  }
+
+  function confirmPicker() {
+    var docs = [];
+    (state.pickerData.doc || []).forEach(function (item) {
+      if (state.pickerSelected.doc && state.pickerSelected.doc.has(item.uri)) docs.push(item);
+    });
+    var images = [];
+    (state.pickerData.image || []).forEach(function (item) {
+      if (state.pickerSelected.image && state.pickerSelected.image.has(item.uri)) images.push(item);
+    });
+
+    if (!docs.length && !images.length) { closePicker(); return; }
+    if (!supportsImages()) {
+      showError('附件需要 deepseek-flash 模型，先切换一下');
+      closePicker();
+      return;
+    }
+
+    docs.forEach(function (item) {
+      if (attachmentCount() >= 6) return;
+      state.pendingFiles.push({
+        name: item.name,
+        size: item.size,
+        mime: item.mime,
+        base64: '',
+        uri: item.uri,
+        purpose: documentPurpose(item.name),
+        fileId: null
+      });
+    });
+
+    if (images.length && window.Android && window.Android.pickImages) {
+      showToast('正在读取 ' + images.length + ' 张图片…');
+      window.Android.pickImages(JSON.stringify(images.map(function (item) {
+        return { uri: item.uri, name: item.name };
+      })));
+    }
+
+    renderAttachments();
+    closePicker();
   }
 
   function processPickedFile(file) {
@@ -1427,6 +1648,40 @@
     });
   }
 
+  function uploadFileUriNative(file) {
+    return new Promise(function (resolve, reject) {
+      var callbackId = 'u' + (++uploadSeq);
+      var timer = setTimeout(function () {
+        if (uploadCallbacks[callbackId]) {
+          delete uploadCallbacks[callbackId];
+          reject(new Error('上传超时'));
+        }
+      }, 180000);
+
+      uploadCallbacks[callbackId] = {
+        resolve: function (fileId) { clearTimeout(timer); resolve(fileId); },
+        reject: function (err) { clearTimeout(timer); reject(err); }
+      };
+
+      try {
+        window.Android.uploadFileUri(JSON.stringify({
+          callbackId: callbackId,
+          url: state.settings.baseUrl.trim().replace(/\/+$/, '') + '/files',
+          auth: 'Bearer ' + state.settings.apiKey.trim(),
+          filename: file.name,
+          mime: file.mime || 'application/octet-stream',
+          purpose: file.purpose || 'user_data',
+          uri: file.uri,
+          size: file.size || -1
+        }));
+      } catch (e) {
+        clearTimeout(timer);
+        delete uploadCallbacks[callbackId];
+        reject(e);
+      }
+    });
+  }
+
   async function uploadPendingFiles() {
     var pending = state.pendingFiles.filter(function (file) { return !file.fileId; });
     if (!pending.length) return true;
@@ -1441,7 +1696,13 @@
     try {
       for (var i = 0; i < pending.length; i++) {
         var file = pending[i];
-        file.fileId = await uploadFileNative(file);
+        if (file.uri) {
+          file.fileId = await uploadFileUriNative(file);
+        } else if (file.base64) {
+          file.fileId = await uploadFileNative(file);
+        } else {
+          throw new Error('附件数据缺失，请重新选择');
+        }
         file.base64 = '';
         renderAttachments();
       }
@@ -2253,6 +2514,18 @@
 
   els.attachBtn.addEventListener('click', openPicker);
 
+  els.pickerConfirm.addEventListener('click', confirmPicker);
+  els.pickerClose.addEventListener('click', closePicker);
+  els.pickerBackdrop.addEventListener('click', closePicker);
+
+  Array.prototype.forEach.call(document.querySelectorAll('.picker-tab'), function (tab) {
+    tab.addEventListener('click', function () {
+      state.pickerTab = tab.dataset.tab;
+      syncPickerTabs();
+      renderPicker();
+    });
+  });
+
   if (els.filePicker) {
     els.filePicker.addEventListener('change', function () {
       handlePickedFiles(els.filePicker.files);
@@ -2411,7 +2684,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.1';
+  var APP_VERSION = '1.2.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   applyTheme();

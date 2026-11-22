@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 白天：白底 + 深蓝四芒星 + 金色小星星 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 主星：深蓝四芒星 -->
+    <path
+        android:pathData="M54,24 L60.4,47.6 L84,54 L60.4,60.4 L54,84 L47.6,60.4 L24,54 L47.6,47.6 Z"
+        android:fillColor="#123A8C" />
+
+    <!-- 金色小星星 -->
+    <path
+        android:pathData="M30,28 L31.6,33.2 L36.8,34.8 L31.6,36.4 L30,41.6 L28.4,36.4 L23.2,34.8 L28.4,33.2 Z"
+        android:fillColor="#F5C24A" />
+    <path
+        android:pathData="M80,26 L81.2,30 L85.2,31.2 L81.2,32.4 L80,36.4 L78.8,32.4 L74.8,31.2 L78.8,30 Z"
+        android:fillColor="#F5C24A" />
+    <path
+        android:pathData="M84,72 L85.4,77 L90.4,78.4 L85.4,79.8 L84,84.8 L82.6,79.8 L77.6,78.4 L82.6,77 Z"
+        android:fillColor="#F5C24A" />
+    <path
+        android:pathData="M26,74 L27.2,78 L31.2,79.2 L27.2,80.4 L26,84.4 L24.8,80.4 L20.8,79.2 L24.8,78 Z"
+        android:fillColor="#F5C24A" />
+</vector>

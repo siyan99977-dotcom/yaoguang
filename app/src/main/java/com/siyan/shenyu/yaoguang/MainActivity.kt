@@ -1,15 +1,20 @@
 package com.siyan.shenyu.yaoguang
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Base64
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -29,15 +34,21 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.ActivityResultLauncher
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
@@ -90,6 +101,11 @@ class MainActivity : ComponentActivity() {
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
+    private val mediaPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            callJs("window.__onPermissionResult && window.__onPermissionResult($granted)")
+        }
+
     /** 网页 <input type=file> 的选择结果回填 */
     private val fileChooserLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -118,6 +134,9 @@ class MainActivity : ComponentActivity() {
         )
 
         super.onCreate(savedInstanceState)
+
+        AppIcon.apply(this)
+        AppIcon.scheduleNext(this)
 
         // 启动画面一直留到网页首帧就绪，避免中间出现空白
         val splash = installSplashScreen()
@@ -316,6 +335,123 @@ class MainActivity : ComponentActivity() {
             streamCall = null
         }
 
+        @JavascriptInterface
+        fun hasMediaPermission(): Boolean {
+            return ContextCompat.checkSelfPermission(
+                this@MainActivity,
+                requiredMediaPermission(),
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        @JavascriptInterface
+        fun requestMediaPermission() {
+            runOnUiThread { mediaPermissionLauncher.launch(requiredMediaPermission()) }
+        }
+
+        /** 列出本机图片 / 文档（内置选择器用，不走 SAF） */
+        @JavascriptInterface
+        fun listMedia(kind: String) {
+            Thread {
+                try {
+                    val items = if (kind == "image") queryImages(60) else queryDocuments(60)
+                    webView.post {
+                        callJs(
+                            "window.__onMediaList && window.__onMediaList(" +
+                                JSONObject.quote(kind) + "," + JSONObject.quote(items.toString()) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onMediaList && window.__onMediaList(" +
+                                JSONObject.quote(kind) + "," + JSONObject.quote("[]") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        /** 把选中的图片压缩成 dataURL 回传 */
+        @JavascriptInterface
+        fun pickImages(payload: String) {
+            Thread {
+                try {
+                    val input = JSONArray(payload)
+                    val result = JSONArray()
+                    for (i in 0 until input.length()) {
+                        val item = input.optJSONObject(i) ?: continue
+                        val uri = Uri.parse(item.optString("uri"))
+                        val name = item.optString("name", "image")
+                        val dataUrl = readImageAsDataUrl(uri)
+                        result.put(JSONObject().put("name", name).put("dataUrl", dataUrl))
+                    }
+                    webView.post {
+                        callJs(
+                            "window.__onImagesPicked && window.__onImagesPicked(" +
+                                JSONObject.quote(result.toString()) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onPickerError && window.__onPickerError(" +
+                                JSONObject.quote(e.message ?: "读取图片失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        /** 直接以流式 multipart 上传本机 Uri（文档不经过 base64，避免大字符串） */
+        @JavascriptInterface
+        fun uploadFileUri(payload: String) {
+            val json = JSONObject(payload)
+            val callbackId = json.getString("callbackId")
+            val url = json.getString("url")
+            val auth = json.optString("auth")
+            val filename = json.optString("filename", "file")
+            val mime = json.optString("mime", "application/octet-stream")
+            val purpose = json.optString("purpose", "user_data")
+            val uriString = json.getString("uri")
+            val size = json.optLong("size", -1L)
+
+            Thread {
+                try {
+                    val fileBody = object : RequestBody() {
+                        override fun contentType() = mime.toMediaTypeOrNull()
+                        override fun contentLength(): Long = if (size > 0) size else -1L
+                        override fun writeTo(sink: BufferedSink) {
+                            val input = contentResolver.openInputStream(Uri.parse(uriString))
+                                ?: throw IllegalStateException("无法读取文件")
+                            input.use { sink.writeAll(it.source()) }
+                        }
+                    }
+                    val body = MultipartBody.Builder()
+                        .setType(MultipartBody.FORM)
+                        .addFormDataPart("purpose", purpose)
+                        .addFormDataPart("file", filename, fileBody)
+                        .build()
+                    val request = Request.Builder()
+                        .url(url)
+                        .header("Authorization", auth)
+                        .post(body)
+                        .build()
+                    streamClient.newCall(request).execute().use { response ->
+                        val text = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            postFileError(callbackId, "HTTP ${response.code} ${text.take(300)}".trim())
+                        } else {
+                            val id = JSONObject(text).optString("id")
+                            if (id.isBlank()) postFileError(callbackId, "上传响应缺少 file id")
+                            else postFileUploaded(callbackId, id)
+                        }
+                    }
+                } catch (e: Exception) {
+                    postFileError(callbackId, e.message ?: "上传失败")
+                }
+            }.start()
+        }
+
         /** 上传文件到 DeepSeek Files API，返回 file_id */
         @JavascriptInterface
         fun uploadFile(payload: String) {
@@ -430,6 +566,130 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) {
             webView.evaluateJavascript(script, null)
         }
+    }
+
+    private fun requiredMediaPermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun queryImages(limit: Int): JSONArray {
+        val result = JSONArray()
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.MIME_TYPE,
+            MediaStore.Images.Media.DATE_ADDED,
+        )
+        contentResolver.query(
+            collection,
+            projection,
+            null,
+            null,
+            "${MediaStore.Images.Media.DATE_ADDED} DESC",
+        )?.use { cursor ->
+            while (cursor.moveToNext() && result.length() < limit) {
+                val id = cursor.getLong(0)
+                val uri = ContentUris.withAppendedId(collection, id)
+                val thumb = runCatching { thumbnailBase64(uri) }.getOrNull()
+                result.put(
+                    JSONObject()
+                        .put("uri", uri.toString())
+                        .put("name", cursor.getString(1) ?: "图片")
+                        .put("size", cursor.getLong(2))
+                        .put("mime", cursor.getString(3) ?: "image/jpeg")
+                        .put("kind", "image")
+                        .put("thumb", thumb ?: "")
+                )
+            }
+        }
+        return result
+    }
+
+    private fun queryDocuments(limit: Int): JSONArray {
+        val result = JSONArray()
+        val mimes = arrayOf(
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "text/plain",
+            "text/markdown",
+            "text/csv",
+            "application/json",
+            "application/epub+zip",
+        )
+        val collection = if (Build.VERSION.SDK_INT >= 29) {
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Files.getContentUri("external")
+        }
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.MIME_TYPE,
+        )
+        val placeholders = mimes.joinToString(",") { "?" }
+        val selection = "${MediaStore.MediaColumns.MIME_TYPE} IN ($placeholders)"
+
+        runCatching {
+            contentResolver.query(
+                collection,
+                projection,
+                selection,
+                mimes,
+                "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+            )?.use { cursor ->
+                while (cursor.moveToNext() && result.length() < limit) {
+                    val id = cursor.getLong(0)
+                    val uri = ContentUris.withAppendedId(collection, id)
+                    result.put(
+                        JSONObject()
+                            .put("uri", uri.toString())
+                            .put("name", cursor.getString(1) ?: "文件")
+                            .put("size", cursor.getLong(2))
+                            .put("mime", cursor.getString(3) ?: "application/octet-stream")
+                            .put("kind", "doc")
+                            .put("thumb", "")
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun thumbnailBase64(uri: Uri): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        val shortest = minOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        while (shortest / sample > 240) sample *= 2
+
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, opts)
+        } ?: return ""
+
+        val maxSide = 96f
+        val scale = maxSide / maxOf(bitmap.width, bitmap.height)
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else bitmap
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 55, out)
+        if (scaled !== bitmap) bitmap.recycle()
+        scaled.recycle()
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     /** 解码 + 等比缩小到最长边 1280，JPEG 82，避免 base64 过大 */
