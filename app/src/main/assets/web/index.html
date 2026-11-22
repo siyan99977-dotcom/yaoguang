@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light dark">
+<title>神羽·瑶光</title>
+<link rel="stylesheet" href="style.css">
+<script>
+  /* 首帧之前就把主题定下来，避免启动闪一下 */
+  (function () {
+    try {
+      var saved = JSON.parse(localStorage.getItem('yg.settings') || '{}');
+      var mode = saved.theme || 'system';
+      var dark = mode === 'dark' || (mode === 'system' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    } catch (e) {
+      document.documentElement.dataset.theme = 'light';
+    }
+  })();
+</script>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">瑶光</div>
+    <div class="actions">
+      <button class="icon-btn theme-btn" id="themeBtn" aria-label="切换深浅色">
+        <svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.4v2.4M12 19.2v2.4M2.4 12h2.4M19.2 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/>
+        </svg>
+        <svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7z"/>
+        </svg>
+      </button>
+      <button class="icon-btn" id="settingsBtn" aria-label="设置">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
+          <path d="M19.4 13.5a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V20a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H10a1.7 1.7 0 0 0 1.03-1.56V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V10a1.7 1.7 0 0 0 1.56 1.03H20a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.03z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="welcome" id="welcome">
+      <h1 class="greeting">今天有什么可以帮到你？</h1>
+    </div>
+    <div class="messages" id="messages"></div>
+  </main>
+
+  <div class="error-bar" id="errorBar" hidden>
+    <span id="errorText"></span>
+    <button id="errorClose">关闭</button>
+  </div>
+
+  <footer class="composer">
+    <div class="input-card" id="inputCard">
+      <textarea id="input" rows="1" placeholder="给瑶光发送消息" enterkeyhint="send"></textarea>
+      <div class="function-row">
+        <button class="pill" id="thinkBtn">
+          <svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.8h5.2l.1-.8c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/>
+            <path d="M9.4 19h5.2M10.2 22h3.6"/>
+          </svg>
+          深度思考
+        </button>
+        <button class="pill" id="modelBtn">
+          <span id="modelName">Flash</span>
+          <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="spacer"></div>
+        <button class="send-btn" id="sendBtn" disabled aria-label="发送">
+          <svg class="ico arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M12 4l-6 6M12 4l6 6"/></svg>
+          <span class="stop" hidden></span>
+        </button>
+      </div>
+    </div>
+    <div class="caveat">内容由 AI 生成，请仔细甄别</div>
+  </footer>
+</div>
+
+<!-- 模型选择 -->
+<div class="backdrop" id="modelBackdrop"></div>
+<div class="sheet sheet-sm" id="modelSheet" role="dialog" aria-label="选择模型">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title">选择模型</div>
+  <button class="sheet-item" data-model="deepseek-flash">
+    <span>deepseek-flash</span><svg class="ico check" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+  </button>
+  <button class="sheet-item" data-model="deepseek-v4-pro">
+    <span>deepseek-v4-pro</span><svg class="ico check" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+  </button>
+  <button class="sheet-item" id="customModelBtn">
+    <span>自定义模型…</span>
+  </button>
+</div>
+
+<!-- 设置 -->
+<div class="backdrop" id="settingsBackdrop"></div>
+<div class="sheet" id="settingsSheet" role="dialog" aria-label="设置">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <div class="sheet-title">设置</div>
+    <button class="link-btn" id="settingsClose">关闭</button>
+  </div>
+
+  <div class="sheet-scroll">
+    <label class="field">
+      <span class="field-label">外观</span>
+      <div class="chips" id="themeChips">
+        <button class="chip" data-theme-mode="system">跟随系统</button>
+        <button class="chip" data-theme-mode="light">浅色</button>
+        <button class="chip" data-theme-mode="dark">深色</button>
+      </div>
+    </label>
+
+    <label class="field">
+      <span class="field-label">API Key</span>
+      <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Base URL</span>
+      <input id="baseInput" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com">
+    </label>
+
+    <label class="field">
+      <span class="field-label">模型</span>
+      <div class="chips" id="modelChips">
+        <button class="chip" data-model-chip="deepseek-flash">deepseek-flash</button>
+        <button class="chip" data-model-chip="deepseek-v4-pro">deepseek-v4-pro</button>
+      </div>
+      <input id="modelInput" type="text" autocomplete="off" spellcheck="false" placeholder="自定义模型名">
+    </label>
+
+    <div class="field row-field">
+      <div>
+        <div class="field-label">深度思考</div>
+        <div class="field-hint">关闭后直接输出答案</div>
+      </div>
+      <button class="switch" id="thinkSwitch" role="switch" aria-checked="true"><span></span></button>
+    </div>
+
+    <label class="field" id="effortField">
+      <span class="field-label">思考强度</span>
+      <div class="chips" id="effortChips">
+        <button class="chip" data-effort="low">低</button>
+        <button class="chip" data-effort="high">高</button>
+        <button class="chip" data-effort="max">最高</button>
+      </div>
+    </label>
+
+    <label class="field">
+      <span class="field-label">系统提示词</span>
+      <textarea id="sysInput" rows="2" placeholder="可选，例如：你是一个简洁的助手"></textarea>
+    </label>
+
+    <div class="sheet-actions">
+      <button class="btn-primary" id="settingsSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

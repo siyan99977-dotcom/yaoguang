@@ -3,7 +3,7 @@
 > 神羽系列独立子项目 · 北斗第七星
 > 桂棹兮兰桨，击空明兮溯流光；渺渺兮予怀，望美人兮天一方
 
-版本：**0.3.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
+版本：**0.4.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0
 
 ---
 
@@ -13,15 +13,30 @@
 
 与神羽灵动岛模块（root 原生 ELF）**没有代码或运行时关系**，只是同属一个命名系列。
 
+## 架构：原生壳 + 网页前端
+
+```
+Kotlin (约 120 行，只做容器)          assets/web (全部界面与逻辑)
+├─ WebView 容器                     ├─ index.html   结构 + 内联 SVG 图标
+├─ 系统栏配色 / 刘海与键盘避让      ├─ style.css    两套主题 token + 动画
+└─ JS 桥：Android.setDark(bool)     └─ app.js       流式请求、渲染、设置
+```
+
+这样做的原因：界面全部由 **HTML + CSS + JavaScript + SVG** 绘制，加动画、改布局不用碰 Kotlin，
+也不用重新学 Compose；改完重启 App 就生效。
+
+APK 也因此从 8.2 MB 降到 **2.1 MB**。
+
 ## 现在有什么
 
-- **两套 UI**：浅色 / 深色，配色与规格移植自 DeepSeek 官方开源前端 [chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT），顶栏一键切换，也可设为跟随系统
-- 对话：流式输出，边生成边显示
-- 思考：展示 `reasoning_content` 思维链，折叠成「已深度思考（用时 N 秒）」，点开看全文
-- 输入区：与官方一致——圆角输入卡、`深度思考` 开关、模型选择、圆形发送/停止按钮
+- **两套 UI**：浅色 / 深色，配色与规格移植自 DeepSeek 官方开源前端 [chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）
+  - 顶栏太阳/月亮 SVG 旋转交叉过渡，一键切换；设置里可选「跟随系统 / 浅色 / 深色」
+  - 主题用 CSS 变量 + `data-theme` 属性切换，颜色平滑过渡
+- 对话：流式输出（SSE / `fetch` + `ReadableStream`），消息淡入上浮动画
+- 思考：`reasoning_content` 思维链折叠成「已深度思考（用时 N 秒）」，用 `grid-template-rows` 做展开/收起动画；生成中标题有流光闪烁
+- 输入区：圆角输入卡、`深度思考` 开关、模型选择面板、圆形发送/停止按钮；等待时三点呼吸动画
 - 可调：API Key、Base URL、模型名、系统提示词、思考开关、思考强度（低 / 高 / 最高）
-- 模型：内置 `deepseek-flash`、`deepseek-v4-pro` 快选，也可手填任意模型名
-- 设置存 SharedPreferences，不上传、不联网同步
+- 设置存 `localStorage`，不上传、不联网同步
 
 > 关于 UI 来源与商标：见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 > 没有使用官方鲸鱼图标，应用图标是自绘的星形矢量图。
@@ -29,22 +44,9 @@
 ## 用起来
 
 1. 安装 APK
-2. 右上角「设置」→ 填 API Key（`sk-…`）
-3. 可选：改 Base URL（默认 `https://api.deepseek.com`）、模型、系统提示词、思考强度
+2. 右上角齿轮 → 填 API Key（`sk-…`）
+3. 可选：改 Base URL、模型、系统提示词、思考强度、外观
 4. 回主界面发消息
-
-> 请求直连 `POST {baseUrl}/chat/completions`，`stream: true`，SSE 解析 `delta.reasoning_content` / `delta.content`。
-> 思考模式参数按 [DeepSeek 官方文档](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode)：`{"thinking":{"type":"enabled"}}` + `reasoning_effort: low|high|max`。
-
-## 技术栈
-
-| 项 | 版本 |
-|---|---|
-| 语言 | Kotlin 1.9.24 |
-| UI | Jetpack Compose (BOM 2024.06.00) + Material3 |
-| 网络 | OkHttp 4.12 + kotlinx-coroutines，org.json 拼包 |
-| 构建 | Gradle 8.7 + AGP 8.5.2 |
-| SDK | compileSdk 34 / targetSdk 34 / minSdk 26 |
 
 ## 构建
 
@@ -59,19 +61,20 @@ export ANDROID_SDK_ROOT=/opt/android-sdk
 > 并在 `gradle.properties` 里设了 `android.aapt2FromMavenOverride=/opt/aapt2shim/aapt2`。
 > 在正常 x86_64 电脑上构建时删掉这一行即可。
 
+前端资源在 `app/src/main/assets/web/`，改完重新 `assembleDebug` 安装即可。也可以直接用浏览器打开
+`index.html` 调样式（`Android` 桥不存在时会自动跳过）。
+
 ## 目录
 
 ```
 app/src/main/
 ├── AndroidManifest.xml
-├── java/com/siyan/shenyu/yaoguang/
-│   ├── MainActivity.kt            入口
-│   ├── data/Settings.kt           设置项 + SharedPreferences 存储
-│   ├── net/DeepSeekApi.kt         Chat Completions 流式客户端
-│   ├── ui/ChatViewModel.kt        会话状态机
-│   ├── ui/ChatScreen.kt           聊天界面 + 设置弹窗
-│   └── ui/theme/Theme.kt          配色
-└── res/                           图标、字符串、主题
+├── java/com/siyan/shenyu/yaoguang/MainActivity.kt   WebView 壳
+├── assets/web/
+│   ├── index.html          结构 + 内联 SVG（太阳/月亮/齿轮/箭头…）
+│   ├── style.css           两套主题 token、布局、动画
+│   └── app.js              SSE 流式解析、渲染、设置、主题
+└── res/                    图标、主题
 ```
 
 ## 配色（取自官方 theme.css 的 --dsw-* token）
@@ -79,16 +82,23 @@ app/src/main/
 | 用途 | 浅色 | 深色 |
 |---|---|---|
 | 背景 base | `#FFFFFF` | `#151517` |
-| 用户气泡 / 输入框 | `#EDF3FE` / `#FFFFFF` | `#2C2C2E` / `#2C2C2E` |
+| 用户气泡 | `#EDF3FE` | `#2C2C2E` |
+| 输入框 | `#FFFFFF` | `#2C2C2E` |
 | 主色 brand | `#3964FE` | `#5686FE` |
 | 主文字 | `#0F1115` | `#F9FAFB` |
 | 次文字 | `#61666B` | `#CFD3D6` |
 | 描边 l2 | `rgba(0,0,0,.10)` | `rgba(255,255,255,.12)` |
 
+## 已知取舍
+
+- 页面以 `file:///android_asset/` 加载，并开启了 `setAllowUniversalAccessFromFileURLs(true)`，
+  这样页面才能直接 `fetch` 跨域调用 API（页面内容全部是本地打包的静态文件，不加载任何远程 HTML）。
+  如果以后想收严，可以改成 Kotlin 侧转发请求 + JS 桥推送。
+- 暂未做 Markdown 渲染、多会话、历史记录。
+
 ## 下一步（待定）
 
-- 多会话 / 历史记录
-- Markdown 渲染、代码块复制
+- Markdown / 代码块高亮与复制
+- 多会话与历史记录
 - 模型列表拉取（`GET /models`）
-- 温度等高级参数
-- 深色/浅色切换、字体缩放
+- 打字机光标、消息操作菜单、更细的过渡曲线

@@ -1,51 +1,103 @@
 package com.siyan.shenyu.yaoguang
 
-import android.content.res.Configuration
-import android.graphics.Color as AndroidColor
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.siyan.shenyu.yaoguang.data.SettingsStore
-import com.siyan.shenyu.yaoguang.data.ThemeMode
-import com.siyan.shenyu.yaoguang.ui.ChatScreen
-import com.siyan.shenyu.yaoguang.ui.ChatViewModel
-import com.siyan.shenyu.yaoguang.ui.theme.LocalDsColors
-import com.siyan.shenyu.yaoguang.ui.theme.YaoguangTheme
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
+/**
+ * 神羽 · 瑶光 —— 极薄的 WebView 壳。
+ *
+ * 界面、动画、请求全部在 assets/web 里用 HTML/CSS/JS/SVG 实现；
+ * Kotlin 这层只负责：WebView 容器、系统栏配色、刘海/键盘避让。
+ */
 class MainActivity : ComponentActivity() {
+
+    private lateinit var webView: WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // 启动瞬间的窗口底色跟随已保存的主题，避免闪一下
-        val stored = SettingsStore.load(this)
-        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val dark = when (stored.themeMode) {
-            ThemeMode.DARK -> true
-            ThemeMode.LIGHT -> false
-            ThemeMode.SYSTEM -> systemDark
-        }
-        window.setBackgroundDrawable(
-            ColorDrawable(if (dark) AndroidColor.parseColor("#151517") else AndroidColor.WHITE)
-        )
+        val dark = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DARK, false)
+        applyWindowChrome(dark)
 
-        setContent {
-            val vm: ChatViewModel = viewModel()
-            YaoguangTheme(mode = vm.settings.themeMode) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = LocalDsColors.current.bgBase,
-                ) {
-                    ChatScreen(vm)
-                }
+        webView = WebView(this).apply {
+            setBackgroundColor(chromeColor(dark))
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                allowFileAccess = true
+                allowContentAccess = true
+                setAllowUniversalAccessFromFileURLs(true)
+                setSupportZoom(false)
+                builtInZoomControls = false
+                displayZoomControls = false
+                mediaPlaybackRequiresUserGesture = false
+                cacheMode = WebSettings.LOAD_DEFAULT
+            }
+            webViewClient = WebViewClient()
+            addJavascriptInterface(ThemeBridge(), "Android")
+            loadUrl("file:///android_asset/web/index.html")
+        }
+
+        // 让网页拿到真实可视区域：顶部状态栏、底部导航栏/键盘都由原生 padding 让位
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+
+        setContentView(webView)
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
+    private fun applyWindowChrome(dark: Boolean) {
+        window.setBackgroundDrawable(ColorDrawable(chromeColor(dark)))
+        ViewCompat.getWindowInsetsController(window.decorView)?.apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    private fun chromeColor(dark: Boolean): Int =
+        Color.parseColor(if (dark) "#151517" else "#FFFFFF")
+
+    /** 网页切主题时回调，保证状态栏/窗口底色与页面一致 */
+    inner class ThemeBridge {
+        @JavascriptInterface
+        fun setDark(dark: Boolean) {
+            runOnUiThread {
+                applyWindowChrome(dark)
+                webView.setBackgroundColor(chromeColor(dark))
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_DARK, dark)
+                    .apply()
             }
         }
+    }
+
+    private companion object {
+        const val PREFS = "yaoguang_chrome"
+        const val KEY_DARK = "dark"
     }
 }
