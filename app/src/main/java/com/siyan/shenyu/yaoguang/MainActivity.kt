@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Base64
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -27,8 +28,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import okhttp3.Call
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * 神羽 · 瑶光 —— 极薄的 WebView 壳。
@@ -41,6 +48,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var root: FrameLayout
     private var pageReady = false
+    private var streamCall: Call? = null
+
+    private val streamClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS) // SSE 长连接，不设读超时
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
     private var imageCallbackId: String? = null
 
     /** 选图：走系统文件选择器（SAF），不需要申请存储权限 */
@@ -141,6 +157,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        streamCall?.cancel()
         if (::webView.isInitialized) {
             webView.destroy()
         }
@@ -169,6 +186,74 @@ class MainActivity : ComponentActivity() {
 
     /** 网页需要的能力都从这里走：主题、外链、剪贴板 */
     inner class ThemeBridge {
+        /** 原生 SSE：JS 传 { url, auth, body }，逐块回推 data: 行 */
+        @JavascriptInterface
+        fun streamChat(payload: String) {
+            streamCall?.cancel()
+            val json = JSONObject(payload)
+            val url = json.getString("url")
+            val auth = json.optString("auth")
+            val bodyText = json.getString("body")
+
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", auth)
+                .header("Accept", "text/event-stream")
+                .header("Content-Type", "application/json")
+                .post(bodyText.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            val call = streamClient.newCall(request)
+            streamCall = call
+
+            Thread {
+                var pending = StringBuilder()
+                var lastFlush = SystemClock.elapsedRealtime()
+
+                fun flush(force: Boolean) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (pending.isEmpty()) return
+                    if (!force && now - lastFlush < 60 && pending.length < 8192) return
+                    val text = pending.toString()
+                    pending = StringBuilder()
+                    lastFlush = now
+                    webView.post {
+                        callJs("window.__onStreamChunk && window.__onStreamChunk(${JSONObject.quote(text)})")
+                    }
+                }
+
+                try {
+                    call.execute().use { response ->
+                        val rb = response.body
+                        if (!response.isSuccessful || rb == null) {
+                            val detail = rb?.string().orEmpty().take(400)
+                            postStreamError("HTTP ${response.code} ${response.message} $detail".trim())
+                            return@use
+                        }
+                        val source = rb.source()
+                        while (true) {
+                            val line = source.readUtf8Line() ?: break
+                            if (!line.startsWith("data:")) continue
+                            pending.append(line.removePrefix("data:").trim()).append('\n')
+                            flush(false)
+                        }
+                        flush(true)
+                        webView.post { callJs("window.__onStreamDone && window.__onStreamDone()") }
+                    }
+                } catch (e: Exception) {
+                    postStreamError(if (call.isCanceled()) "aborted" else (e.message ?: "网络错误"))
+                } finally {
+                    if (streamCall === call) streamCall = null
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun stopStream() {
+            streamCall?.cancel()
+            streamCall = null
+        }
+
         @JavascriptInterface
         fun pickImage() {
             runOnUiThread {
@@ -210,6 +295,12 @@ class MainActivity : ComponentActivity() {
                     .putBoolean(KEY_DARK, dark)
                     .apply()
             }
+        }
+    }
+
+    private fun postStreamError(message: String) {
+        webView.post {
+            callJs("window.__onStreamError && window.__onStreamError(${JSONObject.quote(message)})")
         }
     }
 

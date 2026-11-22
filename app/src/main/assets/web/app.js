@@ -1272,10 +1272,8 @@
   }
 
   function stopStreaming() {
-    if (state.controller) {
-      state.controller.abort();
-      state.controller = null;
-    }
+    abortAll();
+    state.controller = null;
   }
 
   function buildApiMessages(session) {
@@ -1311,6 +1309,57 @@
     return 'HTTP ' + status + '：' + raw.slice(0, 300);
   }
 
+  function hasNativeStream() {
+    return !!(window.Android && window.Android.streamChat);
+  }
+
+  var nativeStream = null;
+
+  window.__onStreamChunk = function (text) {
+    if (!nativeStream) return;
+    text.split('\n').forEach(function (line) { if (line) nativeStream.onData(line); });
+  };
+  window.__onStreamDone = function () { if (nativeStream) nativeStream.onDone(); };
+  window.__onStreamError = function (message) { if (nativeStream) nativeStream.onError(message); };
+
+  function startNativeStream(payload, onData) {
+    return new Promise(function (resolve, reject) {
+      var finished = false;
+      nativeStream = {
+        onData: onData,
+        onDone: function () {
+          if (finished) return;
+          finished = true;
+          nativeStream = null;
+          resolve();
+        },
+        onError: function (message) {
+          if (finished) return;
+          finished = true;
+          nativeStream = null;
+          var err = new Error(message || '网络错误');
+          if (message === 'aborted') err.name = 'AbortError';
+          reject(err);
+        }
+      };
+      try {
+        window.Android.streamChat(JSON.stringify(payload));
+      } catch (e) {
+        nativeStream = null;
+        reject(e);
+      }
+    });
+  }
+
+  function abortAll() {
+    if (state.controller) {
+      try { state.controller.abort(); } catch (e) { /* ignore */ }
+    }
+    if (window.Android && window.Android.stopStream) {
+      try { window.Android.stopStream(); } catch (e) { /* ignore */ }
+    }
+  }
+
   async function runTurn(session) {
     hideError();
     state.sending = true;
@@ -1333,6 +1382,7 @@
     if (state.settings.thinking) {
       body.reasoning_effort = effectiveEffort();
     }
+    body.stream = true;
 
     var url = state.settings.baseUrl.trim().replace(/\/+$/, '') + '/chat/completions';
     var startedAt = performance.now();
@@ -1343,85 +1393,98 @@
     var usage = null;
     var doneReceived = false;
 
-    state.controller = new AbortController();
+    var idleTimer = null;
+    var armIdleTimer = function () {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(function () {
+        idleTimedOut = true;
+        abortAll();
+      }, IDLE_TIMEOUT);
+    };
+
+    var onBytes = function () {
+      if (firstByteAt === null) firstByteAt = performance.now();
+      armIdleTimer();
+    };
+
+    var onData = function (data) {
+      if (data === '[DONE]') { doneReceived = true; return; }
+      var json;
+      try { json = JSON.parse(data); } catch (e) { return; }
+
+      if (json.usage) usage = json.usage;
+
+      var delta = json.choices && json.choices[0] && json.choices[0].delta;
+      if (!delta) return;
+
+      if (delta.reasoning_content) {
+        handle.reasoning += delta.reasoning_content;
+        scheduleFlush();
+      }
+      if (delta.content) {
+        if (firstContentAt === null) firstContentAt = performance.now();
+        handle.content += delta.content;
+        scheduleFlush();
+      }
+    };
+
     var firstByteTimer = setTimeout(function () {
-      if (firstByteAt === null && state.controller) {
+      if (firstByteAt === null) {
         timedOut = true;
-        state.controller.abort();
+        abortAll();
       }
     }, FIRST_BYTE_TIMEOUT);
 
-    var idleTimer = null;
-    function armIdleTimer() {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(function () {
-        if (state.controller) {
-          idleTimedOut = true;
-          state.controller.abort();
-        }
-      }, IDLE_TIMEOUT);
-    }
-
     try {
-      var response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'text/event-stream',
-          'Authorization': 'Bearer ' + state.settings.apiKey.trim()
-        },
-        body: JSON.stringify(body),
-        signal: state.controller.signal
-      });
+      if (hasNativeStream()) {
+        // 原生 OkHttp 流式：WebView 的 fetch 会把 SSE 整体缓冲
+        state.controller = null;
+        await startNativeStream(
+          { url: url, auth: 'Bearer ' + state.settings.apiKey.trim(), body: JSON.stringify(body) },
+          function (data) { onBytes(); onData(data); }
+        );
+      } else {
+        state.controller = new AbortController();
+        var response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'text/event-stream',
+            'Authorization': 'Bearer ' + state.settings.apiKey.trim()
+          },
+          body: JSON.stringify(body),
+          signal: state.controller.signal
+        });
 
-      if (!response.ok) {
-        var raw = '';
-        try { raw = await response.text(); } catch (e) { /* ignore */ }
-        throw new Error(describeHttpError(response.status, raw));
-      }
-      if (!response.body) throw new Error('当前 WebView 不支持流式读取，请更新系统 WebView');
-
-      var reader = response.body.getReader();
-      var decoder = new TextDecoder();
-      var buffer = '';
-
-      while (true) {
-        var chunk = await reader.read();
-        if (chunk.done) break;
-        if (firstByteAt === null) firstByteAt = performance.now();
-        armIdleTimer();
-
-        buffer += decoder.decode(chunk.value, { stream: true });
-
-        var newline;
-        while ((newline = buffer.indexOf('\n')) >= 0) {
-          var line = buffer.slice(0, newline).replace(/\r$/, '');
-          buffer = buffer.slice(newline + 1);
-          if (line.indexOf('data:') !== 0) continue;
-
-          var data = line.slice(5).trim();
-          if (!data) continue;
-          if (data === '[DONE]') { doneReceived = true; break; }
-
-          var json;
-          try { json = JSON.parse(data); } catch (e) { continue; }
-
-          if (json.usage) usage = json.usage;
-
-          var delta = json.choices && json.choices[0] && json.choices[0].delta;
-          if (!delta) continue;
-
-          if (delta.reasoning_content) {
-            handle.reasoning += delta.reasoning_content;
-            scheduleFlush();
-          }
-          if (delta.content) {
-            if (firstContentAt === null) firstContentAt = performance.now();
-            handle.content += delta.content;
-            scheduleFlush();
-          }
+        if (!response.ok) {
+          var raw = '';
+          try { raw = await response.text(); } catch (e) { /* ignore */ }
+          throw new Error(describeHttpError(response.status, raw));
         }
-        if (doneReceived) break;
+        if (!response.body) throw new Error('当前 WebView 不支持流式读取，请更新系统 WebView');
+
+        var reader = response.body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = '';
+
+        while (true) {
+          var chunk = await reader.read();
+          if (chunk.done) break;
+          onBytes();
+
+          buffer += decoder.decode(chunk.value, { stream: true });
+          var newline;
+          while ((newline = buffer.indexOf('\n')) >= 0) {
+            var line = buffer.slice(0, newline).replace(/\r$/, '');
+            buffer = buffer.slice(newline + 1);
+            if (line.indexOf('data:') !== 0) continue;
+            var data = line.slice(5).trim();
+            if (!data) continue;
+            onData(data);
+            if (doneReceived) break;
+          }
+          if (doneReceived) break;
+        }
       }
     } catch (err) {
       if (timedOut) {

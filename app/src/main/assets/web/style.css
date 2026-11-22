@@ -189,9 +189,8 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
 }
 
 .has-messages .welcome {
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
+  /* 入场动画的 fill-mode 会盖掉 opacity，这里直接 display:none */
+  display: none;
 }
 
 .messages {
