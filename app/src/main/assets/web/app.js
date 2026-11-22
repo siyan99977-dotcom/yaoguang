@@ -2684,7 +2684,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.2';
+  var APP_VERSION = '1.2.3';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   applyTheme();
