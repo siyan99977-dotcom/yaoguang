@@ -1955,7 +1955,33 @@
         (els.aboutPage && els.aboutPage.classList.contains('open'));
     }
 
+    var dragRaf = 0;
+    var dragPending = null;
+
+    function scheduleDrag(px, opacityOverride) {
+      dragPending = { px: px, opacity: opacityOverride };
+      if (dragRaf) return;
+      dragRaf = requestAnimationFrame(function () {
+        dragRaf = 0;
+        if (!dragPending) return;
+        var frame = dragPending;
+        dragPending = null;
+        drawer.style.transform = 'translateX(' + frame.px + 'px)';
+        var alpha = (typeof frame.opacity === 'number')
+          ? frame.opacity
+          : Math.max(0, Math.min(1, 1 + frame.px / width));
+        backdrop.style.opacity = String(alpha);
+      });
+    }
+
+    function stopDragClass() {
+      setTimeout(function () {
+        document.documentElement.classList.remove('drawer-dragging');
+      }, 360);
+    }
+
     function begin(m, x, y) {
+      document.documentElement.classList.add('drawer-dragging');
       tracking = true;
       mode = m;
       startX = x;
@@ -1968,6 +1994,9 @@
     }
 
     function reset() {
+      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      dragPending = null;
+      stopDragClass();
       tracking = false;
       mode = null;
       horizontal = false;
@@ -1982,6 +2011,10 @@
       var shouldOpen = (mode === 'open')
         ? offset > -(width * 0.55)
         : offset > -(width * 0.45);
+
+      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      dragPending = null;
+      stopDragClass();
 
       drawer.classList.remove('dragging');
       backdrop.classList.remove('dragging');
@@ -2025,8 +2058,7 @@
 
       event.preventDefault();
       offset = Math.max(-(width + 24), Math.min(0, -(width + 24) + dx));
-      drawer.style.transform = 'translateX(' + offset + 'px)';
-      backdrop.style.opacity = String(Math.max(0, Math.min(1, 1 + offset / width)));
+      scheduleDrag(offset);
     }, { passive: false });
 
     document.addEventListener('touchend', settle);
@@ -2071,11 +2103,15 @@
 
       if (dx > 0) {
         var reveal = Math.min(width * 0.55, dx * 0.8);
-        drawer.classList.add('dragging');
-        backdrop.classList.add('dragging');
-        backdrop.classList.add('open');
-        drawer.style.transform = 'translateX(' + (-(width + 24) + reveal) + 'px)';
-        backdrop.style.opacity = String(Math.min(1, (reveal / width) * 1.8));
+        if (!document.documentElement.classList.contains('drawer-dragging')) {
+          document.documentElement.classList.add('drawer-dragging');
+        }
+        if (!drawer.classList.contains('dragging')) {
+          drawer.classList.add('dragging');
+          backdrop.classList.add('dragging');
+          backdrop.classList.add('open');
+        }
+        scheduleDrag(-(width + 24) + reveal, Math.min(1, (reveal / width) * 1.8));
       }
     }
 
@@ -2092,6 +2128,9 @@
 
       var shouldOpen = dx > 70 || (elapsed < 420 && dx > 42 && dy < 120);
 
+      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      dragPending = null;
+      stopDragClass();
       drawer.classList.remove('dragging');
       backdrop.classList.remove('dragging');
       if (shouldOpen) openDrawer();
@@ -2105,6 +2144,9 @@
     els.content.addEventListener('touchend', swipeEnd);
     els.content.addEventListener('touchcancel', function () {
       swipe = null;
+      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      dragPending = null;
+      stopDragClass();
       drawer.classList.remove('dragging');
       backdrop.classList.remove('dragging');
       drawer.style.transform = '';
@@ -3020,7 +3062,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.2.7';
+  var APP_VERSION = '1.2.8';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();

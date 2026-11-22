@@ -610,8 +610,6 @@ html[data-theme="dark"] .theme-btn .sun { opacity: 1; transform: none; }
   inset: 0;
   z-index: 40;
   background: rgba(0, 0, 0, .32);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   opacity: 0;
   pointer-events: none;
   transition: opacity .25s var(--ease);
@@ -963,7 +961,15 @@ html[data-theme="light"] .drawer {
 }
 
 .drawer.open { transform: none; }
-.drawer.dragging { transition: none; }
+.drawer.dragging { transition: none; box-shadow: none; }
+.drawer-dragging .input-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.drawer-dragging .backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 .backdrop.dragging { transition: none; }
 
 .drawer-top {
