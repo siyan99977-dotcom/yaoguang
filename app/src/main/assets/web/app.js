@@ -100,6 +100,13 @@
     settingsBtn: $('settingsBtn'),
     menuBtn: $('menuBtn'),
     attachBtn: $('attachBtn'),
+    plusBackdrop: $('plusBackdrop'),
+    plusSheet: $('plusSheet'),
+    plusClose: $('plusClose'),
+    plusFile: $('plusFile'),
+    plusPhoto: $('plusPhoto'),
+    plusCamera: $('plusCamera'),
+    plusLocation: $('plusLocation'),
     filePicker: $('filePicker'),
     picker: $('picker'),
     pickerBackdrop: $('pickerBackdrop'),
@@ -751,8 +758,8 @@
 
   function syncModelTools() {
     var ok = supportsImages();
-    els.attachBtn.disabled = !ok;
-    els.attachBtn.title = ok ? '添加图片' : '当前模型不支持图片';
+    els.attachBtn.disabled = false;
+    els.attachBtn.title = '添加附件';
     if (!ok && (state.pendingImages.length || state.pendingFiles.length)) {
       state.pendingImages = [];
       state.pendingFiles = [];
@@ -1909,6 +1916,30 @@
     document.body.appendChild(mask);
   }
 
+  function openPlusSheet() {
+    if (state.sending || state.compacting || state.uploading) return;
+    els.plusBackdrop.classList.add('open');
+    els.plusSheet.classList.add('open');
+  }
+
+  function closePlusSheet() {
+    els.plusBackdrop.classList.remove('open');
+    els.plusSheet.classList.remove('open');
+  }
+
+  function openAttachPicker(tab) {
+    if (state.sending || state.compacting || state.uploading) return;
+    state.pickerMode = 'attach';
+    state.pendingPickerTab = tab || 'image';
+    if (tab === 'image' && window.Android && window.Android.listDir) {
+      if (window.Android.hasMediaPermission && !window.Android.hasMediaPermission()) {
+        window.Android.requestMediaPermission();
+        return;
+      }
+    }
+    showPicker('attach', tab || 'image');
+  }
+
   function openPicker() {
     if (state.sending || state.compacting || state.uploading) return;
     state.pickerMode = 'attach';
@@ -1965,7 +1996,7 @@
     if (els.filePicker) els.filePicker.click();
   }
 
-  function showPicker(mode) {
+  function showPicker(mode, initialTab) {
     state.pickerMode = mode || 'attach';
     var isFileOnly = state.pickerMode === 'import' || state.pickerMode === 'prompt' ||
       state.pickerMode === 'font' || state.pickerMode === 'card';
@@ -1980,7 +2011,7 @@
     var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
     if (imageTab) imageTab.hidden = isFileOnly;
 
-    state.pickerTab = isFileOnly ? 'file' : 'image';
+    state.pickerTab = initialTab || (isFileOnly ? 'file' : 'image');
     state.pickerPicked = { image: {}, doc: {} };
     state.imageList = null;
     state.imagesOffset = 0;
@@ -1997,7 +2028,7 @@
     syncPickerTabs();
     renderPicker();
     updatePickerCount();
-    if (state.pickerMode !== 'import') loadImagePage(true);
+    if (state.pickerMode !== 'import' && state.pickerTab === 'image') loadImagePage(true);
     loadDir(state.workspacePath || '');
   }
 
@@ -2007,8 +2038,9 @@
   }
 
   window.__onPermissionResult = function (granted) {
-    if (!granted) showToast('未授权相册，仍可在「文件」里浏览其它目录');
-    showPicker(state.pickerMode || 'attach');
+    if (!granted) showToast('未授权相册，可用「系统相册」或「文件」选择');
+    showPicker(state.pickerMode || 'attach', state.pendingPickerTab || undefined);
+    state.pendingPickerTab = null;
   };
 
   window.__onAppResume = function () {
@@ -2067,6 +2099,18 @@
     state.dirItems = payload.items || [];
     state.dirLoading = false;
     if (state.pickerTab === 'file') renderPicker();
+  };
+
+  window.__onImagePicked = function (dataUrl) {
+    addPendingImage(dataUrl, '相册照片');
+  };
+
+  window.__onImagePickError = function (message) {
+    showError(message || '读取照片失败');
+  };
+
+  window.__onImagePickCancelled = function () {
+    /* 用户取消，不提示 */
   };
 
   window.__onImagesPicked = function (json) {
@@ -2156,9 +2200,32 @@
       return;
     }
     if (!state.imageList.length) {
-      els.pickerBody.appendChild(makePickerMessage(
-        '没有读到图片。若没授权相册，请关掉面板重新点附件按钮并允许访问。'
-      ));
+      var fallback = document.createElement('div');
+      fallback.className = 'picker-fallback';
+      var hint = document.createElement('div');
+      hint.className = 'picker-message';
+      hint.textContent = '没有读到相册图片。可以直接用系统相册选，或去授权后重试。';
+      var systemBtn = document.createElement('button');
+      systemBtn.type = 'button';
+      systemBtn.className = 'mini-btn';
+      systemBtn.textContent = '用系统相册选择';
+      systemBtn.addEventListener('click', function () {
+        closePicker();
+        if (window.Android && window.Android.pickPhotoSystem) window.Android.pickPhotoSystem();
+      });
+      var grantBtn = document.createElement('button');
+      grantBtn.type = 'button';
+      grantBtn.className = 'mini-btn';
+      grantBtn.textContent = '去授权相册';
+      grantBtn.addEventListener('click', function () {
+        if (window.Android && window.Android.requestMediaPermission) {
+          window.Android.requestMediaPermission();
+        }
+      });
+      fallback.appendChild(hint);
+      fallback.appendChild(systemBtn);
+      fallback.appendChild(grantBtn);
+      els.pickerBody.appendChild(fallback);
       return;
     }
 
@@ -5216,7 +5283,47 @@
     else send();
   });
 
-  els.attachBtn.addEventListener('click', openPicker);
+  els.attachBtn.addEventListener('click', openPlusSheet);
+  if (els.plusClose) els.plusClose.addEventListener('click', closePlusSheet);
+  if (els.plusBackdrop) els.plusBackdrop.addEventListener('click', closePlusSheet);
+  if (els.plusFile) {
+    els.plusFile.addEventListener('click', function () {
+      closePlusSheet();
+      openAttachPicker('file');
+    });
+  }
+  if (els.plusPhoto) {
+    els.plusPhoto.addEventListener('click', function () {
+      closePlusSheet();
+      if (!supportsImages()) {
+        showError('当前模型不支持图片输入，可改用文件');
+        return;
+      }
+      openAttachPicker('image');
+    });
+  }
+  if (els.plusCamera) {
+    els.plusCamera.addEventListener('click', function () {
+      closePlusSheet();
+      if (!supportsImages()) {
+        showError('当前模型不支持图片输入');
+        return;
+      }
+      openCamera();
+    });
+  }
+  if (els.plusLocation) {
+    els.plusLocation.addEventListener('click', function () {
+      closePlusSheet();
+      state.locationCard = null;
+      if (window.Android && window.Android.getLocation) {
+        showToast('正在获取位置…');
+        try { window.Android.getLocation(); } catch (e) { showError('定位失败'); }
+      } else {
+        showError('当前环境不支持定位');
+      }
+    });
+  }
 
   els.pickerConfirm.addEventListener('click', confirmPicker);
 
@@ -5536,7 +5643,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.8.0';
+  var APP_VERSION = '1.8.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

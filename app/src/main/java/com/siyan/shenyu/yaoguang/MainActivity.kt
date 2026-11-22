@@ -633,6 +633,20 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun pickPhotoSystem() {
+            runOnUiThread {
+                try {
+                    pickImageLauncher.launch("image/*")
+                } catch (e: Exception) {
+                    callJs(
+                        "window.__onImagePickError && window.__onImagePickError(" +
+                            JSONObject.quote(e.message ?: "无法打开系统相册") + ")"
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun takePhoto() {
             runOnUiThread {
                 try {

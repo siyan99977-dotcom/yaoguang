@@ -3006,3 +3006,17 @@ html[data-theme="light"] .drawer {
 }
 
 .camera-spacer { width: 68px; }
+
+/* 附件菜单图标间距 */
+#plusSheet .sheet-item { gap: 12px; }
+#plusSheet .sheet-item .ico { color: var(--text-2); }
+
+.picker-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 20px 12px;
+}
+
+.picker-fallback .mini-btn { height: 34px; padding: 0 18px; font-size: 12px; }
