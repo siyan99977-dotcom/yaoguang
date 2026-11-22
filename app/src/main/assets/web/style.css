@@ -2924,3 +2924,85 @@ html[data-theme="light"] .drawer {
 .device-status-row .value { color: var(--text); font-size: 12px; }
 .device-status-row .value.ok { color: var(--brand-text); }
 .device-status-row .value.bad { color: var(--error); }
+
+/* ---------- 内置相机 ---------- */
+
+.camera-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-overlay[hidden] { display: none !important; }
+
+.camera-overlay video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camera-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  padding-top: calc(18px + env(safe-area-inset-top, 0px));
+  background: linear-gradient(rgba(0,0,0,.55), transparent);
+}
+
+.camera-status { flex: 1; text-align: center; color: #fff; font-size: 13px; }
+
+.camera-btn {
+  border: 0;
+  border-radius: 16px;
+  padding: 8px 14px;
+  background: rgba(255,255,255,.16);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.camera-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 28px;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, rgba(0,0,0,.55));
+}
+
+.camera-shutter {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 4px solid rgba(255,255,255,.9);
+  background: rgba(255,255,255,.25);
+  cursor: pointer;
+}
+
+.camera-shutter:active { background: rgba(255,255,255,.55); }
+
+.camera-system {
+  border: 0;
+  background: transparent;
+  color: rgba(255,255,255,.85);
+  font: inherit;
+  font-size: 12px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.camera-spacer { width: 68px; }

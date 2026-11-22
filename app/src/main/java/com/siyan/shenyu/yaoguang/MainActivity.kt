@@ -29,6 +29,11 @@ import android.os.Looper
 import android.view.Gravity
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.webkit.PermissionRequest
+import androidx.core.content.FileProvider
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -137,6 +142,50 @@ class MainActivity : ComponentActivity() {
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
+    private var pendingCameraFile: File? = null
+
+    private val cameraCaptureLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val file = pendingCameraFile
+            pendingCameraFile = null
+            if (result.resultCode != android.app.Activity.RESULT_OK || file == null || !file.exists()) {
+                file?.delete()
+                callJs("window.__onPhotoCancelled && window.__onPhotoCancelled()")
+                return@registerForActivityResult
+            }
+            Thread {
+                try {
+                    val dataUrl = readImageAsDataUrl(Uri.fromFile(file))
+                    file.delete()
+                    runOnUiThread {
+                        callJs("window.__onPhoto && window.__onPhoto(${JSONObject.quote(dataUrl)})")
+                    }
+                } catch (e: Exception) {
+                    file.delete()
+                    runOnUiThread {
+                        callJs(
+                            "window.__onPhotoError && window.__onPhotoError(" +
+                                JSONObject.quote(e.message ?: "照片读取失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            callJs("window.__onCameraPermission && window.__onCameraPermission($granted)")
+        }
+
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            if (grants.values.any { it }) {
+                fetchLocationNow()
+            } else {
+                callJs("window.__onLocationError && window.__onLocationError('未授权定位')")
+            }
+        }
+
     private val mediaPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             callJs("window.__onPermissionResult && window.__onPermissionResult($granted)")
@@ -206,6 +255,10 @@ class MainActivity : ComponentActivity() {
                 offscreenPreRaster = true
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    runOnUiThread { request?.grant(request.resources) }
+                }
+
                 override fun onShowFileChooser(
                     view: WebView?,
                     filePathCallback: ValueCallback<Array<Uri>>?,
@@ -564,6 +617,68 @@ class MainActivity : ComponentActivity() {
         }
 
         /** 读取工作区/存储里的文本文件（导入提示词用） */
+        @JavascriptInterface
+        fun requestCameraPermission() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    callJs("window.__onCameraPermission && window.__onCameraPermission(true)")
+                } else {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun takePhoto() {
+            runOnUiThread {
+                try {
+                    val dir = File(cacheDir, "camera").apply { mkdirs() }
+                    val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+                    pendingCameraFile = file
+                    val authority = packageName + ".fileprovider"
+                    val uri = FileProvider.getUriForFile(this@MainActivity, authority, file)
+                    val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                        putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    }
+                    cameraCaptureLauncher.launch(intent)
+                } catch (e: Exception) {
+                    callJs(
+                        "window.__onPhotoError && window.__onPhotoError(" +
+                            JSONObject.quote(e.message ?: "无法打开相机") + ")"
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getLocation() {
+            runOnUiThread {
+                val fine = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) {
+                    fetchLocationNow()
+                } else {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            }
+        }
+
         @JavascriptInterface
         fun speak(text: String) {
             runOnUiThread {
@@ -1057,6 +1172,66 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun fetchLocationNow() {
+        try {
+            val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+            val last = providers
+                .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+                .maxByOrNull { it.time }
+
+            if (last != null && System.currentTimeMillis() - last.time < 3 * 60 * 1000) {
+                sendLocationResult(last)
+                return
+            }
+
+            val handler = Handler(Looper.getMainLooper())
+            var finished = false
+
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (finished) return
+                    finished = true
+                    handler.removeCallbacksAndMessages(null)
+                    runCatching { manager.removeUpdates(this) }
+                    sendLocationResult(location)
+                }
+
+                override fun onProviderEnabled(provider: String) = Unit
+                override fun onProviderDisabled(provider: String) = Unit
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+            }
+
+            val provider = providers.firstOrNull() ?: LocationManager.NETWORK_PROVIDER
+            manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+            handler.postDelayed({
+                if (finished) return@postDelayed
+                finished = true
+                runCatching { manager.removeUpdates(listener) }
+                if (last != null) sendLocationResult(last)
+                else callJs("window.__onLocationError && window.__onLocationError('定位超时，请到室外或打开定位服务')")
+            }, 15000)
+        } catch (e: Exception) {
+            callJs(
+                "window.__onLocationError && window.__onLocationError(" +
+                    JSONObject.quote(e.message ?: "定位失败") + ")"
+            )
+        }
+    }
+
+    private fun sendLocationResult(location: Location) {
+        val payload = JSONObject()
+            .put("latitude", location.latitude)
+            .put("longitude", location.longitude)
+            .put("accuracy", location.accuracy.toDouble())
+            .put("provider", location.provider ?: "")
+            .put("time", location.time)
+        callJs("window.__onLocation && window.__onLocation(${JSONObject.quote(payload.toString())})")
+    }
 
     private fun detectSu(): String? {
         if (suChecked) return suPath

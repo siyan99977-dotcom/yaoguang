@@ -199,6 +199,21 @@
   </button>
 </div>
 
+<!-- 相机取景 -->
+<div class="camera-overlay" id="cameraOverlay" hidden>
+  <video id="cameraVideo" autoplay playsinline muted></video>
+  <div class="camera-top">
+    <button class="camera-btn" id="cameraClose">关闭</button>
+    <span class="camera-status" id="cameraStatus">相机</span>
+    <button class="camera-btn" id="cameraSwitch">切换</button>
+  </div>
+  <div class="camera-bottom">
+    <button class="camera-system" id="cameraSystem">系统相机</button>
+    <button class="camera-shutter" id="cameraShutter" aria-label="拍摄"></button>
+    <span class="camera-spacer"></span>
+  </div>
+</div>
+
 <!-- 高危命令确认 -->
 <div class="backdrop" id="confirmBackdrop"></div>
 <div class="sheet sheet-sm" id="confirmSheet" role="dialog" aria-label="确认执行命令">
@@ -496,7 +511,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.7.2</div>
+      <div class="about-version" id="aboutVersion">v1.8.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 

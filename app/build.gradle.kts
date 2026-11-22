@@ -11,8 +11,8 @@ android {
         applicationId = "com.siyan.shenyu.yaoguang"
         minSdk = 26
         targetSdk = 34
-        versionCode = 172
-        versionName = "1.7.2"
+        versionCode = 180
+        versionName = "1.8.0"
     }
 
     buildTypes {

@@ -57,6 +57,7 @@
     groups: loadGroups(),
     groupCollapse: loadGroupCollapse(),
     shellStatus: {},
+    locationCard: null,
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -171,6 +172,13 @@
     confirmCmd: $('confirmCmd'),
     confirmOk: $('confirmOk'),
     confirmCancel: $('confirmCancel'),
+    cameraOverlay: $('cameraOverlay'),
+    cameraVideo: $('cameraVideo'),
+    cameraStatus: $('cameraStatus'),
+    cameraClose: $('cameraClose'),
+    cameraSwitch: $('cameraSwitch'),
+    cameraShutter: $('cameraShutter'),
+    cameraSystem: $('cameraSystem'),
     diagnoseEntry: $('diagnoseEntry'),
     diagnosePage: $('diagnosePage'),
     diagnoseBack: $('diagnoseBack'),
@@ -858,8 +866,16 @@
     '7. 外观：浅色/深色/跟随系统；字体可选跟随系统、内置正楷（霞鹜文楷）、内置行楷（马善政毛笔楷），或导入 .ttf/.otf/.woff2。',
     '8. 模型：设置里可拉取模型列表，并逐个检测可用性；也可手填自定义模型名。',
     '9. 数据：可导入官方导出的聊天记录 ZIP，或粘贴 chat.deepseek.com 分享链接导入单个对话；有网络诊断页、消息本地朗读（系统 TTS）。',
+    '10. 设备：可调用相机拍摄照片、获取 GPS 定位（需要系统授权）；可通过设备命令以 Root/Shizuku 读取或修改系统（需用户确认）。',
     '设置入口：外观与字体 / 模型与 API / 对话选项 / 提示词 / 角色卡 / 网络诊断 / 导入 / 关于。',
     '回答用户关于本 App 的问题时依据以上信息；不确定时如实说「这个版本没有」。不主动提开发者身份或项目背景，除非用户直接询问。'
+  ].join('\n');
+
+  var SENSOR_PROTOCOL = [
+    '【设备感知能力】',
+    '需要拍照时用 ```device-camera 代码块；需要定位时用 ```device-location 代码块。App 会把它渲染成按钮，用户点击并授权后才执行。',
+    '不要声称自己已经拍照或定位，除非用户把结果发给你。',
+    '不要主动调用相机或定位，只有用户明确要求时再提出。'
   ].join('\n');
 
   var DEVICE_PROTOCOL = [
@@ -877,6 +893,7 @@
     if (card) parts.push(cardPromptBlock(card));
 
     parts.push(APP_SELF_CONTEXT);
+    parts.push(SENSOR_PROTOCOL);
     if (state.settings.deviceCmd) parts.push(DEVICE_PROTOCOL);
 
     if (session && session.private) {
@@ -1170,6 +1187,14 @@
         if (i < lines.length) i++;
         if (lang === 'device-sh' || lang === 'devicesh' || lang === 'sh-device') {
           frag.appendChild(buildDeviceCommandCard(buf.join('\n').trim()));
+          continue;
+        }
+        if (lang === 'device-camera' || lang === 'camera') {
+          frag.appendChild(buildSensorCard('camera'));
+          continue;
+        }
+        if (lang === 'device-location' || lang === 'location') {
+          frag.appendChild(buildSensorCard('location'));
           continue;
         }
         frag.appendChild(buildCodeBlock(lang, buf.join('\n')));
@@ -4589,6 +4614,206 @@
     if (feed) feed.hidden = false;
   };
 
+  function buildSensorCard(kind) {
+    var isCamera = kind === 'camera';
+    var wrap = document.createElement('div');
+    wrap.className = 'device-cmd';
+
+    var head = document.createElement('div');
+    head.className = 'device-head';
+    var title = document.createElement('span');
+    title.textContent = isCamera ? '调用相机拍摄' : '获取当前位置';
+    var badge = document.createElement('span');
+    badge.className = 'risk-badge';
+    badge.textContent = '需授权';
+    head.appendChild(title);
+    head.appendChild(badge);
+
+    var desc = document.createElement('div');
+    desc.className = 'device-code';
+    desc.textContent = isCamera
+      ? '点击后会打开相机取景，拍下的照片会加入待发送附件。'
+      : '点击后会请求定位权限，并把当前位置写入输入框。';
+
+    var actions = document.createElement('div');
+    actions.className = 'device-actions';
+
+    var actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'mini-btn';
+    actionBtn.textContent = isCamera ? '打开相机' : '获取定位';
+    actionBtn.addEventListener('click', function () {
+      if (isCamera) openCamera();
+      else requestLocation(wrap);
+    });
+
+    actions.appendChild(actionBtn);
+
+    var output = document.createElement('pre');
+    output.className = 'device-output';
+    output.hidden = true;
+
+    wrap.appendChild(head);
+    wrap.appendChild(desc);
+    wrap.appendChild(actions);
+    wrap.appendChild(output);
+    wrap.__ygOutput = output;
+    return wrap;
+  }
+
+  /* ---------------- 内置相机 ---------------- */
+
+  var cameraStream = null;
+  var cameraFacing = 'environment';
+
+  function openCamera() {
+    if (!els.cameraOverlay) return;
+    if (!(window.Android && window.Android.requestCameraPermission)) {
+      showError('当前环境不支持相机');
+      return;
+    }
+    els.cameraOverlay.hidden = false;
+    els.cameraStatus.textContent = '正在准备相机…';
+    try { window.Android.requestCameraPermission(); } catch (e) {
+      closeCamera();
+      showError('无法请求相机权限');
+    }
+  }
+
+  function stopCameraStream() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(function (track) { track.stop(); });
+      cameraStream = null;
+    }
+    if (els.cameraVideo) els.cameraVideo.srcObject = null;
+  }
+
+  function closeCamera() {
+    stopCameraStream();
+    if (els.cameraOverlay) els.cameraOverlay.hidden = true;
+  }
+
+  async function startWebCamera() {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('WebView 不支持摄像头');
+      }
+      stopCameraStream();
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: cameraFacing },
+        audio: false
+      });
+      els.cameraVideo.srcObject = cameraStream;
+      els.cameraStatus.textContent = '相机已就绪';
+    } catch (e) {
+      closeCamera();
+      if (window.Android && window.Android.takePhoto) {
+        showToast('内置相机不可用，改用系统相机');
+        try { window.Android.takePhoto(); } catch (err) {
+          showError('无法打开相机');
+        }
+      } else {
+        showError('无法启动相机：' + ((e && e.message) || '未知错误'));
+      }
+    }
+  }
+
+  window.__onCameraPermission = function (granted) {
+    if (!granted) {
+      closeCamera();
+      showError('未授权相机权限');
+      return;
+    }
+    startWebCamera();
+  };
+
+  function capturePhoto() {
+    var video = els.cameraVideo;
+    if (!video || !video.videoWidth) {
+      showError('相机还没准备好');
+      return;
+    }
+    var scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    var ctx = canvas.getContext('2d');
+    if (!ctx) { showError('拍照失败'); return; }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+
+    closeCamera();
+    addPendingImage(dataUrl, '相机照片');
+  }
+
+  function addPendingImage(dataUrl, name) {
+    if (!dataUrl) return;
+    state.pendingImages.push({ dataUrl: dataUrl, name: name || '图片' });
+    renderAttachments();
+    updateSendButton();
+    showToast('照片已加入待发送附件');
+  }
+
+  window.__onPhoto = function (dataUrl) {
+    addPendingImage(dataUrl, '相机照片');
+  };
+
+  window.__onPhotoError = function (message) {
+    showError(message || '拍照失败');
+  };
+
+  window.__onPhotoCancelled = function () {
+    showToast('已取消拍照');
+  };
+
+  /* ---------------- 定位 ---------------- */
+
+  function requestLocation(card) {
+    state.locationCard = card;
+    var output = card.__ygOutput;
+    if (output) {
+      output.hidden = false;
+      output.textContent = '定位中…（最长 15 秒）';
+    }
+    if (!(window.Android && window.Android.getLocation)) {
+      showError('当前环境不支持定位');
+      return;
+    }
+    try { window.Android.getLocation(); } catch (e) {
+      showError('定位失败：' + ((e && e.message) || '未知错误'));
+    }
+  }
+
+  window.__onLocation = function (jsonText) {
+    var data = {};
+    try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
+    if (typeof data.latitude !== 'number' || typeof data.longitude !== 'number') {
+      showError('定位结果无效');
+      return;
+    }
+    var text = '纬度 ' + data.latitude.toFixed(6) + '，经度 ' + data.longitude.toFixed(6) +
+      '（精度约 ' + Math.round(data.accuracy || 0) + ' 米）';
+    if (state.locationCard && state.locationCard.__ygOutput) {
+      state.locationCard.__ygOutput.hidden = false;
+      state.locationCard.__ygOutput.textContent = text;
+    }
+    els.input.value = '当前位置：' + text;
+    autosize();
+    els.input.focus();
+    showToast('定位成功，已填入输入框');
+    state.locationCard = null;
+  };
+
+  window.__onLocationError = function (message) {
+    showError(message || '定位失败');
+    if (state.locationCard && state.locationCard.__ygOutput) {
+      state.locationCard.__ygOutput.hidden = false;
+      state.locationCard.__ygOutput.textContent = '定位失败：' + (message || '未知错误');
+      state.locationCard.__ygOutput.classList.add('error');
+    }
+    state.locationCard = null;
+  };
+
   function refreshShellStatus() {
     if (!(window.Android && window.Android.shellStatus)) {
       state.shellStatus = {};
@@ -5062,6 +5287,19 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  if (els.cameraClose) els.cameraClose.addEventListener('click', closeCamera);
+  if (els.cameraShutter) els.cameraShutter.addEventListener('click', capturePhoto);
+  if (els.cameraSystem) els.cameraSystem.addEventListener('click', function () {
+    closeCamera();
+    if (window.Android && window.Android.takePhoto) {
+      try { window.Android.takePhoto(); } catch (e) { showError('无法打开系统相机'); }
+    }
+  });
+  if (els.cameraSwitch) els.cameraSwitch.addEventListener('click', function () {
+    cameraFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+    startWebCamera();
+  });
+
   if (els.confirmCancel) els.confirmCancel.addEventListener('click', closeCommandConfirm);
   if (els.confirmBackdrop) els.confirmBackdrop.addEventListener('click', closeCommandConfirm);
   if (els.confirmOk) {
@@ -5298,7 +5536,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.7.2';
+  var APP_VERSION = '1.8.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
