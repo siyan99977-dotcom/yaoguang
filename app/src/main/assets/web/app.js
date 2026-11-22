@@ -67,6 +67,7 @@
     pinMode: 'setup',
     backgroundedAt: 0,
     permissionStatus: {},
+    chatSearch: null,
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -189,6 +190,11 @@
     onboardSkip: $('onboardSkip'),
     permList: $('permList'),
     resetSettingsBtn: $('resetSettingsBtn'),
+    chatSearchBar: $('chatSearchBar'),
+    chatSearchInfo: $('chatSearchInfo'),
+    chatSearchPrev: $('chatSearchPrev'),
+    chatSearchNext: $('chatSearchNext'),
+    chatSearchClose: $('chatSearchClose'),
     memoryPage: $('memoryPage'),
     memoryBack: $('memoryBack'),
     memoryBody: $('memoryBody'),
@@ -1613,6 +1619,7 @@
   function appendUserNode(message, index, animate) {
     var row = document.createElement('div');
     row.className = 'msg user' + (animate === false ? ' no-anim' : '');
+    if (index !== null && index !== undefined) row.dataset.index = String(index);
 
     var bubble = document.createElement('div');
     bubble.className = 'bubble';
@@ -1750,6 +1757,7 @@
   function createAssistantNode(message, index, animate) {
     var el = document.createElement('div');
     el.className = 'msg assistant' + (animate === false ? ' no-anim' : '');
+    if (index !== null && index !== undefined) el.dataset.index = String(index);
 
     var thinking = document.createElement('div');
     thinking.className = 'thinking';
@@ -1964,6 +1972,151 @@
     return card;
   }
 
+  /* ---------------- 对话内搜索与高亮 ---------------- */
+
+  function escapeRegExp(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function searchMatchesInSession(session, query) {
+    if (!session) return [];
+    var q = String(query || '').toLowerCase();
+    if (!q) return [];
+    var result = [];
+    session.messages.forEach(function (message, index) {
+      var content = (message.content || '') + '\n' + (message.reasoning || '');
+      if (content.toLowerCase().indexOf(q) >= 0) result.push(index);
+    });
+    return result;
+  }
+
+  function highlightTextIn(root, regex) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    nodes.forEach(function (node) {
+      var text = node.nodeValue || '';
+      regex.lastIndex = 0;
+      if (!regex.test(text)) return;
+      regex.lastIndex = 0;
+
+      var frag = document.createDocumentFragment();
+      var last = 0;
+      var match;
+      while ((match = regex.exec(text)) !== null) {
+        if (match.index > last) {
+          frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+        }
+        var mark = document.createElement('mark');
+        mark.className = 'search-hl';
+        mark.textContent = match[0];
+        frag.appendChild(mark);
+        last = match.index + match[0].length;
+        if (match[0].length === 0) break;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      if (node.parentNode) node.parentNode.replaceChild(frag, node);
+    });
+  }
+
+  function applyChatHighlights() {
+    var search = state.chatSearch;
+    if (!search || !search.query) return;
+    var regex = new RegExp(escapeRegExp(search.query), 'gi');
+    var nodes = els.messages.querySelectorAll('.msg');
+    Array.prototype.forEach.call(nodes, function (node) {
+      highlightTextIn(node, regex);
+    });
+  }
+
+  function updateChatSearchUI() {
+    var search = state.chatSearch;
+    var bar = els.chatSearchBar;
+    if (!bar) return;
+    if (!search || !search.query) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    var matches = search.matches || [];
+    var current = matches.length ? (search.index + 1) : 0;
+    els.chatSearchInfo.textContent = current + '/' + matches.length;
+  }
+
+  function jumpToChatMatch(targetIndex) {
+    var session = currentSession();
+    var search = state.chatSearch;
+    if (!session || !search || !search.matches || !search.matches.length) {
+      updateChatSearchUI();
+      return;
+    }
+    var count = search.matches.length;
+    var next = targetIndex;
+    if (next < 0) next = count - 1;
+    if (next >= count) next = 0;
+    search.index = next;
+
+    var messageIndex = search.matches[next];
+    var total = session.messages.length;
+    var needed = total - messageIndex + 5;
+    if (needed > (state.renderLimit || 60)) {
+      state.renderLimit = needed;
+      state.preserveScroll = true;
+      renderCurrent();
+      state.preserveScroll = false;
+    } else {
+      applyChatHighlights();
+    }
+
+    updateChatSearchUI();
+
+    setTimeout(function () {
+      var target = els.messages.querySelector('.msg[data-index="' + messageIndex + '"]');
+      if (target && target.scrollIntoView) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      Array.prototype.forEach.call(els.messages.querySelectorAll('mark.search-hl.current'), function (m) {
+        m.classList.remove('current');
+      });
+      var marks = target ? target.querySelectorAll('mark.search-hl') : [];
+      if (marks.length) marks[0].classList.add('current');
+    }, 60);
+  }
+
+  function startChatSearch(query) {
+    var q = String(query || '').trim();
+    if (!q) { clearChatSearch(); return; }
+    var session = currentSession();
+    if (!session) return;
+    state.chatSearch = {
+      query: q,
+      matches: searchMatchesInSession(session, q),
+      index: 0
+    };
+    if (!state.chatSearch.matches.length) {
+      updateChatSearchUI();
+      showToast('当前对话里没有匹配内容');
+      return;
+    }
+    var messageIndex = state.chatSearch.matches[0];
+    var total = session.messages.length;
+    var needed = total - messageIndex + 5;
+    if (needed > (state.renderLimit || 60)) {
+      state.renderLimit = needed;
+      state.preserveScroll = true;
+      renderCurrent();
+      state.preserveScroll = false;
+    }
+    jumpToChatMatch(0);
+  }
+
+  function clearChatSearch() {
+    state.chatSearch = null;
+    updateChatSearchUI();
+    renderCurrent();
+  }
+
   function renderCurrent() {
     var prevTop = els.messages.scrollTop;
     var prevAuto = state.autoScroll;
@@ -2008,6 +2161,8 @@
       updateScrollHint();
     }
     updateContextBar();
+    applyChatHighlights();
+    updateChatSearchUI();
   }
 
   function loadEarlierMessages() {
@@ -3049,7 +3204,13 @@
     var sep = document.createElement('span');
     sep.className = 'dot-sep';
     time.appendChild(sep);
-    time.appendChild(document.createTextNode(((session.messages || []).length) + ' 条'));
+    var drawerQuery = (els.sessionSearch.value || '').trim();
+    if (drawerQuery) {
+      var hitCount = searchMatchesInSession(session, drawerQuery).length;
+      time.appendChild(document.createTextNode(hitCount ? (hitCount + ' 处匹配') : ((session.messages || []).length + ' 条')));
+    } else {
+      time.appendChild(document.createTextNode(((session.messages || []).length) + ' 条'));
+    }
 
     main.appendChild(name);
     main.appendChild(time);
@@ -3085,7 +3246,13 @@
     row.appendChild(move);
     row.appendChild(pin);
     row.appendChild(del);
-    row.addEventListener('click', function () { openSession(session.id); });
+    row.addEventListener('click', function () {
+      var query = (els.sessionSearch.value || '').trim();
+      openSession(session.id);
+      if (query) {
+        setTimeout(function () { startChatSearch(query); }, 120);
+      }
+    });
     return row;
   }
 
@@ -3638,6 +3805,10 @@
   }
 
   function openSession(id) {
+    if (state.chatSearch) {
+      state.chatSearch = null;
+      updateChatSearchUI();
+    }
     if (id === state.currentId) {
       closeDrawer();
       return;
@@ -3655,6 +3826,10 @@
   }
 
   function newChat() {
+    if (state.chatSearch) {
+      state.chatSearch = null;
+      updateChatSearchUI();
+    }
     stopStreaming();
     stopSpeaking();
     dropPrivateSessions();
@@ -6334,6 +6509,18 @@
   if (els.pinOk) els.pinOk.addEventListener('click', submitPinSheet);
 
   /* 备份 */
+  if (els.chatSearchPrev) {
+    els.chatSearchPrev.addEventListener('click', function () {
+      if (state.chatSearch) jumpToChatMatch(state.chatSearch.index - 1);
+    });
+  }
+  if (els.chatSearchNext) {
+    els.chatSearchNext.addEventListener('click', function () {
+      if (state.chatSearch) jumpToChatMatch(state.chatSearch.index + 1);
+    });
+  }
+  if (els.chatSearchClose) els.chatSearchClose.addEventListener('click', clearChatSearch);
+
   if (els.resetSettingsBtn) {
     els.resetSettingsBtn.addEventListener('click', function () {
       showAskSheet(
@@ -6644,7 +6831,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.2.0';
+  var APP_VERSION = '2.2.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
