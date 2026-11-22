@@ -3550,3 +3550,48 @@ mark.search-hl {
 mark.search-hl.current {
   background: rgba(255, 150, 0, .72);
 }
+
+/* ---------- 简洁模式：去模糊 / 去玻璃 / 去无关动画 ---------- */
+
+html[data-mode="simple"] *,
+html[data-mode="simple"] *::before,
+html[data-mode="simple"] *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-mode="simple"] .app {
+  background: var(--bg);
+}
+
+html[data-mode="simple"] .glass-sheen,
+html[data-mode="simple"] .glass-haze,
+html[data-mode="simple"] .ambient {
+  display: none !important;
+}
+
+html[data-mode="simple"] .input-card,
+html[data-mode="simple"] .drawer,
+html[data-mode="simple"] .sheet,
+html[data-mode="simple"] .picker,
+html[data-mode="simple"] .model-row,
+html[data-mode="simple"] .session-card {
+  background: var(--bg) !important;
+  box-shadow: none !important;
+}
+
+html[data-mode="simple"] .backdrop,
+html[data-mode="simple"] .picker-backdrop {
+  backdrop-filter: none !important;
+}
+
+html[data-mode="simple"] .drawer-backdrop,
+html[data-mode="simple"] .picker-backdrop {
+  background: rgba(0, 0, 0, .38);
+}
+
+html[data-mode="simple"] .boot-mark {
+  animation: none !important;
+}

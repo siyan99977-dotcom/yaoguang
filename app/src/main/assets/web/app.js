@@ -23,6 +23,7 @@
     customFontUrl: '',
     fontSize: 'standard',
     accent: 'blue',
+    displayMode: 'performance',
     disguise: 'normal',
     memoryEnabled: true,
     activeCardId: '',
@@ -255,6 +256,7 @@
     themeChips: $('themeChips'),
     fontChips: $('fontChips'),
     fontSizeChips: $('fontSizeChips'),
+    displayModeChips: $('displayModeChips'),
     accentChips: $('accentChips'),
     micBtn: $('micBtn'),
     importFontBtn: $('importFontBtn'),
@@ -757,6 +759,10 @@
     }
   }
 
+  function applyDisplayMode() {
+    document.documentElement.dataset.mode = state.settings.displayMode === 'simple' ? 'simple' : 'performance';
+  }
+
   function applyAccent() {
     document.documentElement.dataset.accent = state.settings.accent || 'blue';
   }
@@ -870,6 +876,7 @@
     markChips(els.themeChips, 'themeMode', state.settings.theme);
     markChips(els.fontChips, 'fontMode', state.settings.font);
     if (els.fontSizeChips) markChips(els.fontSizeChips, 'fontSize', state.settings.fontSize);
+    if (els.displayModeChips) markChips(els.displayModeChips, 'displayMode', state.settings.displayMode);
     if (els.accentChips) markChips(els.accentChips, 'accent', state.settings.accent);
     renderModelList();
     renderEffortChips();
@@ -5124,6 +5131,7 @@
     applyTheme();
     applyFont();
     applyAccent();
+    applyDisplayMode();
     applyFontSize();
     try {
       if (window.Android && window.Android.setDisguise) window.Android.setDisguise('normal');
@@ -6097,6 +6105,7 @@
         applyTheme();
         applyFont();
         applyAccent();
+        applyDisplayMode();
         applyFontSize();
       }
 
@@ -6769,6 +6778,18 @@
   els.errorClose.addEventListener('click', hideError);
   els.retryBtn.addEventListener('click', retry);
 
+  if (els.displayModeChips) {
+    Array.prototype.forEach.call(els.displayModeChips.querySelectorAll('.chip'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.settings.displayMode = btn.dataset.displayMode === 'simple' ? 'simple' : 'performance';
+        saveSettings();
+        applyDisplayMode();
+        syncSettingUI();
+        showToast(state.settings.displayMode === 'simple' ? '已切换到简洁模式' : '已切换到性能模式');
+      });
+    });
+  }
+
   if (els.fontSizeChips) {
     Array.prototype.forEach.call(els.fontSizeChips.querySelectorAll('.chip'), function (btn) {
       btn.addEventListener('click', function () {
@@ -6837,7 +6858,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.2.2';
+  var APP_VERSION = '2.3.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
@@ -6869,6 +6890,7 @@
   applyTheme();
   applyFont();
   applyAccent();
+  applyDisplayMode();
   applyFontSize();
   try {
     if (window.Android && window.Android.setDisguise) {
