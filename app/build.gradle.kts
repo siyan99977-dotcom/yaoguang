@@ -11,8 +11,8 @@ android {
         applicationId = "com.siyan.shenyu.yaoguang"
         minSdk = 26
         targetSdk = 34
-        versionCode = 162
-        versionName = "1.6.2"
+        versionCode = 170
+        versionName = "1.7.0"
     }
 
     buildTypes {
@@ -48,5 +48,7 @@ dependencies {
 
     // 原生流式请求：WebView 的 fetch 对流式响应会整体缓冲
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("dev.rikka.shizuku:api:12.2.0")
+    implementation("dev.rikka.shizuku:provider:12.2.0")
     implementation("androidx.activity:activity-ktx:1.9.0")
 }

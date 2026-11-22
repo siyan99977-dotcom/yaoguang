@@ -199,6 +199,19 @@
   </button>
 </div>
 
+<!-- 高危命令确认 -->
+<div class="backdrop" id="confirmBackdrop"></div>
+<div class="sheet sheet-sm" id="confirmSheet" role="dialog" aria-label="确认执行命令">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <span class="sheet-title" id="confirmTitle">确认执行</span>
+    <button class="link-btn" id="confirmCancel">取消</button>
+  </div>
+  <div class="confirm-risk" id="confirmRisk"></div>
+  <pre class="confirm-cmd" id="confirmCmd"></pre>
+  <button class="confirm-ok" id="confirmOk">确认执行</button>
+</div>
+
 <!-- 分组管理 / 移动分组 -->
 <div class="backdrop" id="groupBackdrop"></div>
 <div class="sheet sheet-sm" id="groupSheet" role="dialog" aria-label="分组">
@@ -240,6 +253,10 @@
     </button>
     <button class="settings-entry" data-subpage="promptPage">
       <span class="settings-entry-main"><span class="settings-entry-title">提示词</span><span class="settings-entry-sub">自定义提示词与一键导入</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="devicePage">
+      <span class="settings-entry-main"><span class="settings-entry-title">设备命令</span><span class="settings-entry-sub" id="deviceEntrySub">关闭 · 通过 Root / Shizuku 执行手机命令</span></span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="settings-entry" data-subpage="characterPage">
@@ -420,6 +437,15 @@
   <div class="page-body" id="characterBody"></div>
 </section>
 
+<!-- 设备命令（整页） -->
+<section class="page page-sub" id="devicePage" aria-label="设备命令">
+  <header class="page-head">
+    <button class="icon-btn" id="deviceBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">设备命令</h2>
+  </header>
+  <div class="page-body" id="deviceBody"></div>
+</section>
+
 <!-- 网络诊断（整页） -->
 <section class="page page-diagnose" id="diagnosePage" aria-label="网络诊断">
   <header class="page-head">
@@ -470,7 +496,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.6.2</div>
+      <div class="about-version" id="aboutVersion">v1.7.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 

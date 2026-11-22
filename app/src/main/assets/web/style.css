@@ -2800,3 +2800,127 @@ html[data-theme="light"] .drawer {
   font-size: 14px;
   margin-top: 8px;
 }
+
+/* ---------- 设备命令 ---------- */
+
+.device-cmd {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  background: var(--inline-code);
+}
+
+.device-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 11px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.risk-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 9px;
+  font-size: 10px;
+  border: 1px solid var(--border-l3);
+  color: var(--text-3);
+}
+
+.risk-badge.high { color: var(--error); border-color: var(--error); }
+.risk-badge.blocked { color: var(--error); border-color: var(--error); }
+
+.device-code {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.device-actions {
+  display: flex;
+  gap: 8px;
+  padding: 4px 12px 10px;
+}
+
+.device-output {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.device-output.error { color: var(--error); }
+
+.confirm-risk {
+  padding: 8px 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--error);
+}
+
+.confirm-cmd {
+  margin: 6px 0 12px;
+  padding: 10px;
+  border-radius: var(--radius-s);
+  background: var(--inline-code);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.confirm-ok {
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--error);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.device-warn {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--ghost-fill);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+
+.device-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.device-status-row .label { flex: 1; color: var(--text-2); }
+.device-status-row .value { color: var(--text); font-size: 12px; }
+.device-status-row .value.ok { color: var(--brand-text); }
+.device-status-row .value.bad { color: var(--error); }

@@ -22,6 +22,8 @@
     customFontName: '',
     customFontUrl: '',
     activeCardId: '',
+    deviceCmd: false,
+    deviceMode: 'auto',
     autoCompact: true,
     search: false
   };
@@ -54,6 +56,7 @@
     cards: loadCards(),
     groups: loadGroups(),
     groupCollapse: loadGroupCollapse(),
+    shellStatus: {},
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -156,6 +159,17 @@
     groupSheetClose: $('groupSheetClose'),
     groupNameInput: $('groupNameInput'),
     groupCreateBtn: $('groupCreateBtn'),
+    devicePage: $('devicePage'),
+    deviceBack: $('deviceBack'),
+    deviceBody: $('deviceBody'),
+    deviceEntrySub: $('deviceEntrySub'),
+    confirmBackdrop: $('confirmBackdrop'),
+    confirmSheet: $('confirmSheet'),
+    confirmTitle: $('confirmTitle'),
+    confirmRisk: $('confirmRisk'),
+    confirmCmd: $('confirmCmd'),
+    confirmOk: $('confirmOk'),
+    confirmCancel: $('confirmCancel'),
     diagnoseEntry: $('diagnoseEntry'),
     diagnosePage: $('diagnosePage'),
     diagnoseBack: $('diagnoseBack'),
@@ -847,12 +861,22 @@
     '回答用户关于本 App 的问题时依据以上信息；不确定时如实说「这个版本没有」。不主动提开发者身份或项目背景，除非用户直接询问。'
   ].join('\n');
 
+  var DEVICE_PROTOCOL = [
+    '【设备命令能力（已启用）】',
+    '你可以请求在用户手机上执行 shell 命令：用 ```device-sh 代码块给出单条命令。',
+    '提出命令前先自己判断危险性：只读查询（ls/cat/getprop/dumpsys/pm list 等）为低危；',
+    'rm、dd、cp、mv、chmod、mount、pm uninstall/clear 等会修改或删除数据的命令为高危，必须先用一句话说明后果。',
+    '严禁提议：格式化分区、rm -rf /、dd 写块设备、刷机、清空系统或数据目录等灾难命令。',
+    '命令由用户在界面上点确认后才会执行；不要声称自己已经执行或看到了结果，除非用户把结果发给你。'
+  ].join('\n');
+
   function buildSummarySystem(session) {
     var parts = [];
     var card = activeCard();
     if (card) parts.push(cardPromptBlock(card));
 
     parts.push(APP_SELF_CONTEXT);
+    if (state.settings.deviceCmd) parts.push(DEVICE_PROTOCOL);
 
     if (session && session.private) {
       var privatePrompt = (state.settings.privatePrompt || '').trim();
@@ -1143,6 +1167,10 @@
           i++;
         }
         if (i < lines.length) i++;
+        if (lang === 'device-sh' || lang === 'devicesh' || lang === 'sh-device') {
+          frag.appendChild(buildDeviceCommandCard(buf.join('\n').trim()));
+          continue;
+        }
         frag.appendChild(buildCodeBlock(lang, buf.join('\n')));
         continue;
       }
@@ -4366,6 +4394,355 @@
     body.appendChild(editor);
   }
 
+  /* ---------------- 设备命令 ---------------- */
+
+  var shellCards = {};
+  var confirmAction = null;
+
+  function commandRisk(command) {
+    var text = String(command || '').trim();
+    var lower = text.toLowerCase();
+
+    var blocked = [
+      { re: /rm\s+(-[a-z]*\s+)*\/(\s|$)/, reason: '禁止递归删除根目录' },
+      { re: /rm\s+.*\/(system|data|storage)(\/|\s)/, reason: '禁止删除系统/数据目录' },
+      { re: /mkfs(\.|\s)/, reason: '禁止格式化分区' },
+      { re: /dd\b[^\n]*of=\/dev\/block/, reason: '禁止直接写块设备' },
+      { re: /fastboot|\bflash\s+/, reason: '禁止刷机操作' },
+      { re: /\breboot\b|\bshutdown\b/, reason: '禁止重启/关机命令' },
+      { re: /rm\s+-[a-z]*[rf][a-z]*\s+\*(\s|$)/, reason: '禁止通配符递归删除' }
+    ];
+    for (var i = 0; i < blocked.length; i++) {
+      if (blocked[i].re.test(lower)) {
+        return { level: 'blocked', label: '已拦截', reason: blocked[i].reason };
+      }
+    }
+
+    var high = /\b(rm|dd|cp|mv|chmod|chown|truncate|mount|umount|pm\s+(uninstall|clear)|am\s+force-stop|kill|killall|setprop|iptables|nft)\b|>\s*\//;
+    if (high.test(lower)) {
+      return {
+        level: 'high',
+        label: '高危',
+        reason: '这条命令会修改或删除数据/系统状态，需要二次确认'
+      };
+    }
+    return { level: 'low', label: '低危', reason: '' };
+  }
+
+  function buildDeviceCommandCard(code) {
+    var command = String(code || '').trim();
+    var risk = commandRisk(command);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'device-cmd';
+
+    var head = document.createElement('div');
+    head.className = 'device-head';
+    var title = document.createElement('span');
+    title.textContent = '设备命令';
+    var badge = document.createElement('span');
+    badge.className = 'risk-badge ' + (risk.level === 'low' ? '' : risk.level);
+    badge.textContent = risk.label;
+    head.appendChild(title);
+    head.appendChild(badge);
+
+    var pre = document.createElement('pre');
+    pre.className = 'device-code';
+    pre.textContent = command;
+
+    var actions = document.createElement('div');
+    actions.className = 'device-actions';
+
+    var runBtn = document.createElement('button');
+    runBtn.type = 'button';
+    runBtn.className = 'mini-btn';
+    runBtn.textContent = '执行';
+    runBtn.addEventListener('click', function () {
+      executeDeviceCommand(wrap, command, risk);
+    });
+
+    var copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'mini-btn';
+    copyBtn.textContent = '复制';
+    copyBtn.addEventListener('click', function () {
+      copyText(command);
+      copyBtn.textContent = '已复制';
+      setTimeout(function () { copyBtn.textContent = '复制'; }, 1400);
+    });
+
+    var feedBtn = document.createElement('button');
+    feedBtn.type = 'button';
+    feedBtn.className = 'mini-btn';
+    feedBtn.textContent = '结果发给 AI';
+    feedBtn.hidden = true;
+    feedBtn.addEventListener('click', function () {
+      var output = wrap.querySelector('.device-output');
+      if (!output || output.hidden) return;
+      var text = output.textContent || '';
+      if (text.length > 6000) text = text.slice(0, 6000) + '\n…（已截断）';
+      els.input.value = '命令 `' + command + '` 的执行结果：\n```\n' + text + '\n```\n请根据结果继续处理。';
+      autosize();
+      els.input.focus();
+      showToast('结果已填入输入框，可编辑后发送');
+    });
+
+    actions.appendChild(runBtn);
+    actions.appendChild(copyBtn);
+    actions.appendChild(feedBtn);
+
+    var output = document.createElement('pre');
+    output.className = 'device-output';
+    output.hidden = true;
+
+    wrap.appendChild(head);
+    wrap.appendChild(pre);
+    wrap.appendChild(actions);
+    wrap.appendChild(output);
+    wrap.__ygFeedBtn = feedBtn;
+    return wrap;
+  }
+
+  function showCommandConfirm(command, note, action) {
+    confirmAction = action;
+    if (els.confirmTitle) els.confirmTitle.textContent = '高危命令确认';
+    if (els.confirmRisk) els.confirmRisk.textContent = note || '这条命令可能修改或删除数据';
+    if (els.confirmCmd) els.confirmCmd.textContent = command;
+    if (els.confirmBackdrop) els.confirmBackdrop.classList.add('open');
+    if (els.confirmSheet) els.confirmSheet.classList.add('open');
+  }
+
+  function closeCommandConfirm() {
+    confirmAction = null;
+    if (els.confirmBackdrop) els.confirmBackdrop.classList.remove('open');
+    if (els.confirmSheet) els.confirmSheet.classList.remove('open');
+  }
+
+  function executeDeviceCommand(card, command, risk) {
+    if (!state.settings.deviceCmd) {
+      showError('先在「设置 → 设备命令」里启用');
+      return;
+    }
+    if (!command) { showError('命令为空'); return; }
+    if (risk.level === 'blocked') {
+      showError('已拦截：' + risk.reason);
+      return;
+    }
+
+    var run = function () {
+      if (!(window.Android && window.Android.runShell)) {
+        showError('当前环境不支持命令执行');
+        return;
+      }
+      var id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      shellCards[id] = { card: card, command: command };
+
+      var output = card.querySelector('.device-output');
+      if (output) {
+        output.hidden = false;
+        output.classList.remove('error');
+        output.textContent = '执行中…';
+      }
+
+      try {
+        window.Android.runShell(id, command, state.settings.deviceMode || 'auto');
+      } catch (e) {
+        if (output) {
+          output.classList.add('error');
+          output.textContent = '执行失败：' + (e.message || '未知错误');
+        }
+      }
+    };
+
+    if (risk.level === 'high') {
+      showCommandConfirm(command, risk.reason, run);
+    } else {
+      run();
+    }
+  }
+
+  window.__onShellResult = function (id, jsonText) {
+    var item = shellCards[id];
+    if (!item) return;
+    delete shellCards[id];
+
+    var data = {};
+    try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
+
+    var output = item.card.querySelector('.device-output');
+    var feed = item.card.__ygFeedBtn;
+    if (output) {
+      output.hidden = false;
+      output.classList.toggle('error', !data.ok);
+      var prefix = data.mode === 'root' ? '[root] ' : data.mode === 'shizuku' ? '[shizuku] ' : '';
+      var body = data.error ? ('错误：' + data.error) : ('$ ' + item.command + '\n' + (data.output || ''));
+      output.textContent = prefix + body + (data.exitCode != null ? '\n\n(exit ' + data.exitCode + ')' : '');
+    }
+    if (feed) feed.hidden = false;
+  };
+
+  function refreshShellStatus() {
+    if (!(window.Android && window.Android.shellStatus)) {
+      state.shellStatus = {};
+      updateDeviceEntry();
+      return;
+    }
+    try {
+      state.shellStatus = JSON.parse(window.Android.shellStatus() || '{}');
+    } catch (e) {
+      state.shellStatus = {};
+    }
+    updateDeviceEntry();
+  }
+
+  window.__onShellStatus = function (jsonText) {
+    try { state.shellStatus = JSON.parse(jsonText || '{}'); } catch (e) { state.shellStatus = {}; }
+    updateDeviceEntry();
+    if (els.devicePage && els.devicePage.classList.contains('open')) renderDevicePage();
+  };
+
+  window.__onShizukuResult = function (granted) {
+    if (granted) showToast('已获得 Shizuku 权限');
+    else showError('Shizuku 权限被拒绝');
+    refreshShellStatus();
+    if (els.devicePage && els.devicePage.classList.contains('open')) renderDevicePage();
+  };
+
+  window.__onShizukuError = function (message) {
+    showError(message || 'Shizuku 不可用');
+  };
+
+  function updateDeviceEntry() {
+    if (!els.deviceEntrySub) return;
+    if (!state.settings.deviceCmd) {
+      els.deviceEntrySub.textContent = '关闭 · 通过 Root / Shizuku 执行手机命令';
+      return;
+    }
+    var status = state.shellStatus || {};
+    if (status.root) els.deviceEntrySub.textContent = '已启用 · Root（' + (status.suPath || 'su') + '）';
+    else if (status.shizukuRunning && status.shizukuGranted) els.deviceEntrySub.textContent = '已启用 · Shizuku';
+    else els.deviceEntrySub.textContent = '已启用 · 但还没有可用的执行通道';
+  }
+
+  function deviceStatusRow(label, value, ok) {
+    var row = document.createElement('div');
+    row.className = 'device-status-row';
+    var key = document.createElement('span');
+    key.className = 'label';
+    key.textContent = label;
+    var val = document.createElement('span');
+    val.className = 'value ' + (ok ? 'ok' : 'bad');
+    val.textContent = value;
+    row.appendChild(key);
+    row.appendChild(val);
+    return row;
+  }
+
+  function renderDevicePage() {
+    var body = els.deviceBody;
+    if (!body) return;
+    body.innerHTML = '';
+
+    var switchField = document.createElement('div');
+    switchField.className = 'field row-field';
+    var switchMain = document.createElement('div');
+    var switchLabel = document.createElement('div');
+    switchLabel.className = 'field-label';
+    switchLabel.textContent = '启用设备命令';
+    var switchHint = document.createElement('div');
+    switchHint.className = 'field-hint';
+    switchHint.textContent = '允许 AI 提出 shell 命令，每条命令都需要你确认后才执行';
+    switchMain.appendChild(switchLabel);
+    switchMain.appendChild(switchHint);
+
+    var sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'switch';
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', state.settings.deviceCmd ? 'true' : 'false');
+    sw.innerHTML = '<span></span>';
+    sw.addEventListener('click', function () {
+      state.settings.deviceCmd = !state.settings.deviceCmd;
+      saveSettings();
+      renderDevicePage();
+      updateDeviceEntry();
+    });
+
+    switchField.appendChild(switchMain);
+    switchField.appendChild(sw);
+    body.appendChild(switchField);
+
+    var modeField = document.createElement('div');
+    modeField.className = 'field';
+    var modeLabel = document.createElement('span');
+    modeLabel.className = 'field-label';
+    modeLabel.textContent = '执行方式';
+    var chips = document.createElement('div');
+    chips.className = 'chips';
+    [
+      ['auto', '自动'],
+      ['root', 'Root'],
+      ['shizuku', 'Shizuku']
+    ].forEach(function (pair) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip' + (state.settings.deviceMode === pair[0] ? ' selected' : '');
+      btn.textContent = pair[1];
+      btn.addEventListener('click', function () {
+        state.settings.deviceMode = pair[0];
+        saveSettings();
+        renderDevicePage();
+      });
+      chips.appendChild(btn);
+    });
+    modeField.appendChild(modeLabel);
+    modeField.appendChild(chips);
+    body.appendChild(modeField);
+
+    var status = state.shellStatus || {};
+    var statusBox = document.createElement('div');
+    statusBox.appendChild(deviceStatusRow('Root', status.root ? ('可用 · ' + (status.suPath || 'su')) : '未检测到', !!status.root));
+    statusBox.appendChild(deviceStatusRow('Shizuku 运行', status.shizukuRunning ? '是' : '否（先启动 Shizuku App）', !!status.shizukuRunning));
+    statusBox.appendChild(deviceStatusRow('Shizuku 授权', status.shizukuGranted ? '已授权' : '未授权', !!status.shizukuGranted));
+    body.appendChild(statusBox);
+
+    var actions = document.createElement('div');
+    actions.className = 'card-actions';
+    var refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.className = 'mini-btn';
+    refresh.textContent = '刷新状态';
+    refresh.addEventListener('click', function () {
+      refreshShellStatus();
+      renderDevicePage();
+      setTimeout(function () {
+        if (els.devicePage && els.devicePage.classList.contains('open')) renderDevicePage();
+      }, 500);
+    });
+    actions.appendChild(refresh);
+
+    var shizukuBtn = document.createElement('button');
+    shizukuBtn.type = 'button';
+    shizukuBtn.className = 'mini-btn';
+    shizukuBtn.textContent = '申请 Shizuku 权限';
+    shizukuBtn.addEventListener('click', function () {
+      if (!(window.Android && window.Android.requestShizuku)) {
+        showError('当前环境不支持 Shizuku');
+        return;
+      }
+      try { window.Android.requestShizuku(); } catch (e) {
+        showError('申请失败：' + (e.message || '未知错误'));
+      }
+    });
+    actions.appendChild(shizukuBtn);
+    body.appendChild(actions);
+
+    var warn = document.createElement('div');
+    warn.className = 'device-warn';
+    warn.textContent = '安全说明：命令以 Root 或 shell 身份执行，可读写系统数据。AI 只负责提出命令，执行前会显示完整内容；高危命令（rm/dd/cp/mv 等）需要二次确认，灾难性命令会被直接拦截。不要执行来源不明的命令。';
+    body.appendChild(warn);
+  }
+
   /* ---------------- 设置中心：子页面栈 ---------------- */
 
   var subPageStack = [];
@@ -4378,6 +4755,7 @@
     subPageStack.push(page);
     page.classList.add('open');
     if (pageId === 'characterPage') renderCharacterPage();
+    if (pageId === 'devicePage') { refreshShellStatus(); renderDevicePage(); }
   }
 
   function closeSubPageTop() {
@@ -4416,7 +4794,8 @@
       ['apiBack', 'apiPage'],
       ['chatBack', 'chatPage'],
       ['promptBack', 'promptPage'],
-      ['characterBack', 'characterPage']
+      ['characterBack', 'characterPage'],
+      ['deviceBack', 'devicePage']
     ].forEach(function (pair) {
       var back = document.getElementById(pair[0]);
       var page = document.getElementById(pair[1]);
@@ -4675,6 +5054,16 @@
 
   els.settingsBtn.addEventListener('click', openSettings);
   els.settingsBack.addEventListener('click', function () { closeSettings(true); });
+  if (els.confirmCancel) els.confirmCancel.addEventListener('click', closeCommandConfirm);
+  if (els.confirmBackdrop) els.confirmBackdrop.addEventListener('click', closeCommandConfirm);
+  if (els.confirmOk) {
+    els.confirmOk.addEventListener('click', function () {
+      var action = confirmAction;
+      closeCommandConfirm();
+      if (action) action();
+    });
+  }
+
   if (els.privateChatBtn) els.privateChatBtn.addEventListener('click', startPrivateChat);
   if (els.endPrivateBtn) els.endPrivateBtn.addEventListener('click', function () { endPrivateChat(true); });
   if (els.groupManageBtn) els.groupManageBtn.addEventListener('click', function () { openGroupSheet('manage'); });
@@ -4896,11 +5285,12 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.6.2';
+  var APP_VERSION = '1.7.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
   updateCharacterEntry();
+  refreshShellStatus();
   setupDrawerGesture();
   setupPageSwipe(els.settingsPage, function () { closeSettings(true); });
   setupPageSwipe(els.aboutPage, function () { closeAbout(); });

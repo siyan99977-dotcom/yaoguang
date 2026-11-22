@@ -34,6 +34,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import rikka.shizuku.Shizuku
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -62,10 +63,10 @@ import java.io.InputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 import java.util.Locale
 import java.util.zip.ZipFile
 import java.io.ByteArrayOutputStream
-import java.util.concurrent.TimeUnit
 
 /**
  * 神羽 · 瑶光 —— 极薄的 WebView 壳。
@@ -83,6 +84,23 @@ class MainActivity : ComponentActivity() {
     private var ttsReady = false
     private var pendingSpeech: String? = null
     private var lastSpeechId: String? = null
+    private var suPath: String? = null
+    private var suChecked = false
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == SHIZUKU_REQUEST_CODE) {
+                val granted = grantResult == PackageManager.PERMISSION_GRANTED
+                callJs(
+                    "window.__onShizukuResult && window.__onShizukuResult(" +
+                        (if (granted) "true" else "false") + ")"
+                )
+                callJs(
+                    "window.__onShellStatus && window.__onShellStatus(" +
+                        JSONObject.quote(shellStatusJson()) + ")"
+                )
+            }
+        }
 
     private val streamClient by lazy {
         OkHttpClient.Builder()
@@ -155,6 +173,7 @@ class MainActivity : ComponentActivity() {
 
         AppIcon.apply(this)
         AppIcon.scheduleNext(this)
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
 
         // 启动画面一直留到网页首帧就绪，避免中间出现空白
         val splash = installSplashScreen()
@@ -262,6 +281,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         streamCall?.cancel()
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         tts?.stop()
         tts?.shutdown()
         tts = null
@@ -631,6 +651,104 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun shellStatus(): String = shellStatusJson()
+
+        @JavascriptInterface
+        fun requestShizuku() {
+            runOnUiThread {
+                try {
+                    if (!Shizuku.pingBinder()) {
+                        callJs("window.__onShizukuError && window.__onShizukuError('Shizuku 没有运行，请先启动 Shizuku')")
+                        return@runOnUiThread
+                    }
+                    if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                        callJs("window.__onShizukuResult && window.__onShizukuResult(true)")
+                    } else {
+                        Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+                    }
+                } catch (e: Exception) {
+                    callJs(
+                        "window.__onShizukuError && window.__onShizukuError(" +
+                            JSONObject.quote(e.message ?: "申请 Shizuku 权限失败") + ")"
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun runShell(requestId: String, command: String, mode: String) {
+            Thread {
+                val payload = JSONObject()
+                    .put("id", requestId)
+                    .put("command", command)
+                try {
+                    if (command.isBlank()) throw IllegalStateException("命令为空")
+                    if (command.length > 4000) throw IllegalStateException("命令过长")
+
+                    val rootAvailable = detectSu() != null
+                    val useRoot = mode == "root" || (mode != "shizuku" && rootAvailable)
+                    val process: Process
+                    val merged: Boolean
+
+                    if (useRoot) {
+                        val su = detectSu() ?: throw IllegalStateException("没有可用的 su")
+                        process = ProcessBuilder(su, "-c", command)
+                            .redirectErrorStream(true)
+                            .start()
+                        merged = true
+                    } else {
+                        if (!Shizuku.pingBinder()) throw IllegalStateException("Shizuku 没有运行")
+                        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                            throw IllegalStateException("还没有授予 Shizuku 权限")
+                        }
+                        process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
+                        merged = false
+                    }
+
+                    val builder = StringBuilder()
+                    val readerThread = if (!merged) {
+                        Thread {
+                            runCatching {
+                                process.errorStream.bufferedReader().use { reader ->
+                                    builder.append(reader.readText())
+                                }
+                            }
+                        }.apply { start() }
+                    } else null
+
+                    process.inputStream.bufferedReader().use { reader ->
+                        builder.append(reader.readText())
+                    }
+                    readerThread?.join(2000)
+
+                    val finished = process.waitFor(30, TimeUnit.SECONDS)
+                    if (!finished) {
+                        process.destroyForcibly()
+                        throw IllegalStateException("命令超时（30 秒），已强制结束")
+                    }
+
+                    val output = builder.toString()
+                    payload.put("ok", process.exitValue() == 0)
+                        .put("exitCode", process.exitValue())
+                        .put("mode", if (useRoot) "root" else "shizuku")
+                        .put("output", if (output.length > 20000) output.take(20000) + "\n…（输出已截断）" else output)
+                } catch (e: Exception) {
+                    payload.put("ok", false)
+                        .put("exitCode", -1)
+                        .put("mode", "none")
+                        .put("error", e.message ?: "执行失败")
+                        .put("output", "")
+                }
+                webView.post {
+                    callJs(
+                        "window.__onShellResult && window.__onShellResult(" +
+                            JSONObject.quote(requestId) + "," + JSONObject.quote(payload.toString()) + ")"
+                    )
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun saveFontFile(path: String) {
             Thread {
                 try {
@@ -939,6 +1057,45 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun detectSu(): String? {
+        if (suChecked) return suPath
+        suChecked = true
+        val candidates = listOf(
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/debug_ramdisk/su",
+            "/sbin/su",
+            "/data/adb/ksu/bin/su",
+            "/data/adb/magisk/su"
+        )
+        for (path in candidates) {
+            if (File(path).canExecute()) {
+                suPath = path
+                return path
+            }
+        }
+        suPath = null
+        return null
+    }
+
+    private fun shellStatusJson(): String {
+        val root = detectSu()
+        var shizukuRunning = false
+        var shizukuGranted = false
+        runCatching {
+            shizukuRunning = Shizuku.pingBinder()
+            if (shizukuRunning) {
+                shizukuGranted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        return JSONObject()
+            .put("root", root != null)
+            .put("suPath", root ?: "")
+            .put("shizukuRunning", shizukuRunning)
+            .put("shizukuGranted", shizukuGranted)
+            .toString()
+    }
 
     private fun ensureTts(): Boolean {
         if (ttsReady) return true
@@ -1493,5 +1650,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val PREFS = "yaoguang_chrome"
         const val KEY_DARK = "dark"
+        const val SHIZUKU_REQUEST_CODE = 0x5A1
     }
 }
