@@ -3020,3 +3020,127 @@ html[data-theme="light"] .drawer {
 }
 
 .picker-fallback .mini-btn { height: 34px; padding: 0 18px; font-size: 12px; }
+
+
+/* ---------- 强调色 ---------- */
+
+html[data-accent="violet"] {
+  --brand: #7c5cff; --brand-text: #7c5cff; --brand-hover: #9a7dff;
+  --ghost-fill: #f0ecff; --ghost-border: #c8bbff; --ghost-hover: #e6defd;
+  --sidebar-active: #e9e3ff;
+  --ambient-a: rgba(124, 92, 255, .12); --ambient-b: rgba(160, 130, 255, .16);
+}
+
+html[data-theme="dark"][data-accent="violet"] {
+  --brand: #9a7dff; --brand-text: #b3a0ff; --brand-hover: #7c5cff;
+  --ghost-fill: #2a2440; --ghost-border: #584a92; --sidebar-active: #2f2a42;
+  --ambient-a: rgba(124, 92, 255, .18); --ambient-b: rgba(160, 130, 255, .22);
+}
+
+html[data-accent="cyan"] {
+  --brand: #0aa3b5; --brand-text: #0a93a3; --brand-hover: #12b8cc;
+  --ghost-fill: #e6f7f9; --ghost-border: #a7e2e9; --ghost-hover: #d8f1f4;
+  --sidebar-active: #dcf2f5;
+  --ambient-a: rgba(10, 163, 181, .12); --ambient-b: rgba(60, 200, 215, .16);
+}
+
+html[data-theme="dark"][data-accent="cyan"] {
+  --brand: #12b8cc; --brand-text: #35d3e6; --brand-hover: #0aa3b5;
+  --ghost-fill: #1b2f33; --ghost-border: #2d5b63; --sidebar-active: #223c42;
+  --ambient-a: rgba(10, 163, 181, .18); --ambient-b: rgba(60, 200, 215, .22);
+}
+
+html[data-accent="green"] {
+  --brand: #21a05a; --brand-text: #1b8a4d; --brand-hover: #2bbd6b;
+  --ghost-fill: #e8f7ee; --ghost-border: #b6e6c8; --ghost-hover: #dbf2e5;
+  --sidebar-active: #e0f4e8;
+  --ambient-a: rgba(33, 160, 90, .12); --ambient-b: rgba(70, 200, 130, .16);
+}
+
+html[data-theme="dark"][data-accent="green"] {
+  --brand: #2bbd6b; --brand-text: #4fd98b; --brand-hover: #21a05a;
+  --ghost-fill: #1b2f24; --ghost-border: #2f6350; --sidebar-active: #223d2e;
+  --ambient-a: rgba(33, 160, 90, .18); --ambient-b: rgba(70, 200, 130, .22);
+}
+
+html[data-accent="orange"] {
+  --brand: #e0782b; --brand-text: #c96517; --brand-hover: #ec8d47;
+  --ghost-fill: #fdf1e6; --ghost-border: #f3cfae; --ghost-hover: #fbe7d6;
+  --sidebar-active: #fbeedd;
+  --ambient-a: rgba(224, 120, 43, .12); --ambient-b: rgba(255, 170, 90, .16);
+}
+
+html[data-theme="dark"][data-accent="orange"] {
+  --brand: #ec8d47; --brand-text: #ffa966; --brand-hover: #e0782b;
+  --ghost-fill: #33261a; --ghost-border: #6e4a2a; --sidebar-active: #3d2d1f;
+  --ambient-a: rgba(224, 120, 43, .18); --ambient-b: rgba(255, 170, 90, .22);
+}
+
+html[data-accent="pink"] {
+  --brand: #e3518f; --brand-text: #cf3f7b; --brand-hover: #ef6ba3;
+  --ghost-fill: #fdedf3; --ghost-border: #f6bfd5; --ghost-hover: #fbe0ea;
+  --sidebar-active: #fbe4ee;
+  --ambient-a: rgba(227, 81, 143, .12); --ambient-b: rgba(255, 130, 175, .16);
+}
+
+html[data-theme="dark"][data-accent="pink"] {
+  --brand: #ef6ba3; --brand-text: #ff8fba; --brand-hover: #e3518f;
+  --ghost-fill: #33202b; --ghost-border: #6b394f; --sidebar-active: #3d2631;
+  --ambient-a: rgba(227, 81, 143, .18); --ambient-b: rgba(255, 130, 175, .22);
+}
+
+/* 强调色选择器 */
+.accent-chips { gap: 10px; }
+
+.accent-chip {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid transparent;
+}
+
+.accent-chip i {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.accent-chip.selected { border-color: var(--border-l3); }
+
+/* 麦克风 */
+.mic-btn.listening {
+  color: var(--error);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+
+/* 消息分支切换 */
+.branch-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.branch-nav button {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  width: 24px;
+  height: 22px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.branch-nav button:disabled { opacity: .35; }

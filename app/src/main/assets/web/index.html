@@ -159,6 +159,9 @@
           <button class="icon-btn attach-btn" id="attachBtn" aria-label="添加附件">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
+          <button class="icon-btn mic-btn" id="micBtn" aria-label="语音输入">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+          </button>
           <button class="pill" id="thinkBtn">
             <svg class="ico tiny" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.8h5.2l.1-.8c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/>
@@ -322,6 +325,28 @@
         <button class="chip" data-font-mode="kai">正楷</button>
         <button class="chip" data-font-mode="xingkai">行楷</button>
         <button class="chip" data-font-mode="custom">自定义</button>
+      </div>
+    </label>
+
+    <label class="field">
+      <span class="field-label">字体大小</span>
+      <div class="chips" id="fontSizeChips">
+        <button class="chip" data-font-size="small">小</button>
+        <button class="chip" data-font-size="standard">标准</button>
+        <button class="chip" data-font-size="large">大</button>
+        <button class="chip" data-font-size="xlarge">特大</button>
+      </div>
+    </label>
+
+    <label class="field">
+      <span class="field-label">强调色</span>
+      <div class="chips accent-chips" id="accentChips">
+        <button class="chip accent-chip" data-accent="blue" aria-label="蓝色"><i style="background:#3964fe"></i></button>
+        <button class="chip accent-chip" data-accent="violet" aria-label="紫色"><i style="background:#7c5cff"></i></button>
+        <button class="chip accent-chip" data-accent="cyan" aria-label="青色"><i style="background:#0aa3b5"></i></button>
+        <button class="chip accent-chip" data-accent="green" aria-label="绿色"><i style="background:#21a05a"></i></button>
+        <button class="chip accent-chip" data-accent="orange" aria-label="橙色"><i style="background:#e0782b"></i></button>
+        <button class="chip accent-chip" data-accent="pink" aria-label="粉色"><i style="background:#e3518f"></i></button>
       </div>
     </label>
 
@@ -537,7 +562,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.8.1</div>
+      <div class="about-version" id="aboutVersion">v1.9.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 

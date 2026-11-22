@@ -21,6 +21,8 @@
     font: 'system',
     customFontName: '',
     customFontUrl: '',
+    fontSize: 'standard',
+    accent: 'blue',
     activeCardId: '',
     deviceCmd: false,
     deviceMode: 'auto',
@@ -201,6 +203,9 @@
     effortField: $('effortField'),
     themeChips: $('themeChips'),
     fontChips: $('fontChips'),
+    fontSizeChips: $('fontSizeChips'),
+    accentChips: $('accentChips'),
+    micBtn: $('micBtn'),
     importFontBtn: $('importFontBtn'),
     clearFontBtn: $('clearFontBtn'),
     customFontName: $('customFontName'),
@@ -677,6 +682,76 @@
     }
   }
 
+  var FONT_SIZE_ZOOM = { small: 88, standard: 100, large: 114, xlarge: 128 };
+
+  function applyFontSize() {
+    var zoom = FONT_SIZE_ZOOM[state.settings.fontSize] || 100;
+    if (window.Android && window.Android.setTextZoom) {
+      try { window.Android.setTextZoom(zoom); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function applyAccent() {
+    document.documentElement.dataset.accent = state.settings.accent || 'blue';
+  }
+
+  /* ---------------- 语音输入（系统 ASR） ---------------- */
+
+  var micListening = false;
+
+  function setMicListening(listening) {
+    micListening = !!listening;
+    if (els.micBtn) els.micBtn.classList.toggle('listening', micListening);
+  }
+
+  function toggleMic() {
+    if (!(window.Android && window.Android.startSpeech)) {
+      showError('当前环境不支持语音识别');
+      return;
+    }
+    if (micListening) {
+      try { window.Android.stopSpeech(); } catch (e) { /* ignore */ }
+      setMicListening(false);
+      return;
+    }
+    try {
+      window.Android.startSpeech();
+    } catch (e) {
+      showError('语音识别启动失败');
+    }
+  }
+
+  window.__onSpeechStart = function () {
+    setMicListening(true);
+    showToast('正在听…说话吧');
+  };
+
+  window.__onSpeechPartial = function (text) {
+    if (!micListening) return;
+    if (typeof text === 'string' && text) {
+      els.input.value = text;
+      autosize();
+    }
+  };
+
+  window.__onSpeechResult = function (text) {
+    setMicListening(false);
+    if (typeof text === 'string' && text) {
+      els.input.value = text;
+      autosize();
+      els.input.focus();
+    }
+  };
+
+  window.__onSpeechError = function (message) {
+    setMicListening(false);
+    showError(message || '语音识别失败');
+  };
+
+  window.__onSpeechEnd = function () {
+    setMicListening(false);
+  };
+
   function applyFont() {
     var mode = state.settings.font || 'system';
 
@@ -728,6 +803,8 @@
 
     markChips(els.themeChips, 'themeMode', state.settings.theme);
     markChips(els.fontChips, 'fontMode', state.settings.font);
+    if (els.fontSizeChips) markChips(els.fontSizeChips, 'fontSize', state.settings.fontSize);
+    if (els.accentChips) markChips(els.accentChips, 'accent', state.settings.accent);
     renderModelList();
     renderEffortChips();
     syncModelTools();
@@ -1506,6 +1583,98 @@
     return h.seconds != null ? '已深度思考（用时 ' + h.seconds + ' 秒）' : '已深度思考';
   }
 
+  function assistantSnapshot(message) {
+    return {
+      content: message.content || '',
+      reasoning: message.reasoning || '',
+      search: message.search || null,
+      seconds: message.seconds,
+      usage: message.usage || null,
+      ts: message.ts || Date.now()
+    };
+  }
+
+  function recordAssistantBranch(session, assistantMessage) {
+    if (!session || !assistantMessage || assistantMessage.role !== 'assistant') return;
+    var index = session.messages.indexOf(assistantMessage);
+    if (index <= 0) return;
+    var user = session.messages[index - 1];
+    if (!user || user.role !== 'user') return;
+
+    if (!user.branches) user.branches = [];
+    var snapshot = assistantSnapshot(assistantMessage);
+    for (var i = 0; i < user.branches.length; i++) {
+      var item = user.branches[i];
+      if (item.ts === snapshot.ts && item.content === snapshot.content) {
+        user.branchIndex = i;
+        return;
+      }
+    }
+    user.branches.push(snapshot);
+    user.branchIndex = user.branches.length - 1;
+  }
+
+  function switchBranch(userIndex, delta) {
+    var session = currentSession();
+    if (!session) return;
+    var user = session.messages[userIndex];
+    if (!user || user.role !== 'user' || !user.branches || user.branches.length < 2) return;
+
+    var next = (user.branchIndex || 0) + delta;
+    if (next < 0 || next >= user.branches.length) return;
+    user.branchIndex = next;
+
+    var snapshot = user.branches[next];
+    var message = {
+      role: 'assistant',
+      content: snapshot.content || '',
+      reasoning: snapshot.reasoning || '',
+      search: snapshot.search || null,
+      seconds: snapshot.seconds,
+      usage: snapshot.usage || null,
+      ts: snapshot.ts || Date.now()
+    };
+
+    var target = session.messages[userIndex + 1];
+    if (target && target.role === 'assistant') session.messages[userIndex + 1] = message;
+    else session.messages.splice(userIndex + 1, 0, message);
+
+    session.updatedAt = Date.now();
+    persistSessionsSoon();
+    renderCurrent();
+    showToast('分支 ' + (next + 1) + ' / ' + user.branches.length);
+  }
+
+  function buildBranchNav(userIndex) {
+    var session = currentSession();
+    var user = session && session.messages[userIndex];
+    if (!user || !user.branches || user.branches.length < 2) return null;
+
+    var index = user.branchIndex || 0;
+    var nav = document.createElement('div');
+    nav.className = 'branch-nav';
+
+    var left = document.createElement('button');
+    left.type = 'button';
+    left.textContent = '‹';
+    left.disabled = index <= 0;
+    left.addEventListener('click', function () { switchBranch(userIndex, -1); });
+
+    var label = document.createElement('span');
+    label.textContent = (index + 1) + ' / ' + user.branches.length;
+
+    var right = document.createElement('button');
+    right.type = 'button';
+    right.textContent = '›';
+    right.disabled = index >= user.branches.length - 1;
+    right.addEventListener('click', function () { switchBranch(userIndex, 1); });
+
+    nav.appendChild(left);
+    nav.appendChild(label);
+    nav.appendChild(right);
+    return nav;
+  }
+
   function createAssistantNode(message, index, animate) {
     var el = document.createElement('div');
     el.className = 'msg assistant' + (animate === false ? ' no-anim' : '');
@@ -1542,6 +1711,12 @@
     el.appendChild(contentEl);
     el.appendChild(dots);
     el.appendChild(sourcesEl);
+
+    if (typeof index === 'number' && index > 0) {
+      var branchNav = buildBranchNav(index - 1);
+      if (branchNav) el.appendChild(branchNav);
+    }
+
     els.messages.appendChild(el);
 
     var h = {
@@ -3733,6 +3908,7 @@
           } : null,
           ts: Date.now()
         });
+        recordAssistantBranch(session, session.messages[session.messages.length - 1]);
         trimMessages(session);
         session.updatedAt = Date.now();
         persistSessionsSoon();
@@ -3816,6 +3992,11 @@
     var userIndex = index;
     while (userIndex >= 0 && session.messages[userIndex].role !== 'user') userIndex--;
     if (userIndex < 0) return;
+
+    var existing = session.messages[userIndex + 1];
+    if (existing && existing.role === 'assistant') {
+      recordAssistantBranch(session, existing);
+    }
 
     session.messages = session.messages.slice(0, userIndex + 1);
     session.updatedAt = Date.now();
@@ -5599,6 +5780,30 @@
   els.errorClose.addEventListener('click', hideError);
   els.retryBtn.addEventListener('click', retry);
 
+  if (els.fontSizeChips) {
+    Array.prototype.forEach.call(els.fontSizeChips.querySelectorAll('.chip'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.settings.fontSize = btn.dataset.fontSize;
+        saveSettings();
+        applyFontSize();
+        syncSettingUI();
+      });
+    });
+  }
+
+  if (els.accentChips) {
+    Array.prototype.forEach.call(els.accentChips.querySelectorAll('.chip'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.settings.accent = btn.dataset.accent;
+        saveSettings();
+        applyAccent();
+        syncSettingUI();
+      });
+    });
+  }
+
+  if (els.micBtn) els.micBtn.addEventListener('click', toggleMic);
+
   Array.prototype.forEach.call(els.fontChips.querySelectorAll('.chip'), function (btn) {
     btn.addEventListener('click', function () {
       state.settings.font = btn.dataset.fontMode;
@@ -5643,7 +5848,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.8.1';
+  var APP_VERSION = '1.9.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
@@ -5657,6 +5862,8 @@
 
   applyTheme();
   applyFont();
+  applyAccent();
+  applyFontSize();
   autosize();
   updateSendButton();
   hideError();

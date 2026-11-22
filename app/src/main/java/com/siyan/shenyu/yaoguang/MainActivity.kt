@@ -19,6 +19,9 @@ import android.os.Handler
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
@@ -143,6 +146,13 @@ class MainActivity : ComponentActivity() {
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
     private var pendingCameraFile: File? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+
+    private val audioPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startSpeechInternal()
+            else callJs("window.__onSpeechError && window.__onSpeechError('未授权麦克风')")
+        }
 
     private val cameraCaptureLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -335,6 +345,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         streamCall?.cancel()
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
         tts?.stop()
         tts?.shutdown()
         tts = null
@@ -629,6 +641,36 @@ class MainActivity : ComponentActivity() {
                 } else {
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun setTextZoom(percent: Int) {
+            runOnUiThread {
+                webView.settings.textZoom = percent.coerceIn(60, 200)
+            }
+        }
+
+        @JavascriptInterface
+        fun startSpeech() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    startSpeechInternal()
+                } else {
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopSpeech() {
+            runOnUiThread {
+                runCatching { speechRecognizer?.stopListening() }
+                callJs("window.__onSpeechEnd && window.__onSpeechEnd()")
             }
         }
 
@@ -1186,6 +1228,85 @@ class MainActivity : ComponentActivity() {
     private fun requiredMediaPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private val speechListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {
+            callJs("window.__onSpeechStart && window.__onSpeechStart()")
+        }
+
+        override fun onBeginningOfSpeech() = Unit
+        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEndOfSpeech() = Unit
+
+        override fun onError(error: Int) {
+            callJs(
+                "window.__onSpeechError && window.__onSpeechError(" +
+                    JSONObject.quote(speechErrorMessage(error)) + ")"
+            )
+        }
+
+        override fun onResults(results: Bundle?) {
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            callJs(
+                "window.__onSpeechResult && window.__onSpeechResult(" +
+                    JSONObject.quote(text ?: "") + ")"
+            )
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!text.isNullOrBlank()) {
+                callJs(
+                    "window.__onSpeechPartial && window.__onSpeechPartial(" +
+                        JSONObject.quote(text) + ")"
+                )
+            }
+        }
+
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+
+    private fun startSpeechInternal() {
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                callJs("window.__onSpeechError && window.__onSpeechError('系统没有可用的语音识别服务')")
+                return
+            }
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                    setRecognitionListener(speechListener)
+                }
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            speechRecognizer?.cancel()
+            speechRecognizer?.startListening(intent)
+            callJs("window.__onSpeechStart && window.__onSpeechStart()")
+        } catch (e: Exception) {
+            callJs(
+                "window.__onSpeechError && window.__onSpeechError(" +
+                    JSONObject.quote(e.message ?: "语音识别启动失败") + ")"
+            )
+        }
+    }
+
+    private fun speechErrorMessage(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "录音出错"
+        SpeechRecognizer.ERROR_CLIENT -> "识别客户端出错"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没有麦克风权限"
+        SpeechRecognizer.ERROR_NETWORK -> "网络错误"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "网络超时"
+        SpeechRecognizer.ERROR_NO_MATCH -> "没有听清，请再说一次"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "识别服务忙，稍后再试"
+        SpeechRecognizer.ERROR_SERVER -> "识别服务器错误"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没有检测到说话"
+        else -> "语音识别失败"
+    }
 
     private fun fetchLocationNow() {
         try {
