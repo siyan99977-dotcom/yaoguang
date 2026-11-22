@@ -33,7 +33,7 @@
   var IDLE_TIMEOUT = 90000;
   var COMPACT_PERCENT = 0.9;
   var COMPACT_MESSAGE_COUNT = 90;
-  var COMPACT_KEEP_MESSAGES = 8;
+  var COMPACT_KEEP_MESSAGES = 6;
 
   var EFFORT_LABELS = { low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' };
 
@@ -723,25 +723,32 @@
       if (!summary || !summary.trim()) throw new Error('摘要为空');
 
       var carried = session.summary ? session.summary + '\n\n' + summary : summary;
-      var newSession = {
-        id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        title: (session.title || '新对话').replace(/ · 续$/, '') + ' · 续',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        messages: [],
-        summary: carried.trim(),
-        compactedFrom: session.id,
-        pinned: false
-      };
-      state.sessions.unshift(newSession);
-      if (state.sessions.length > MAX_SESSIONS) state.sessions = state.sessions.slice(0, MAX_SESSIONS);
-      state.currentId = newSession.id;
-      persistCurrent();
+
+      // 原地压缩：还是同一个会话，不新建对话
+      var keep = COMPACT_KEEP_MESSAGES;
+      var removedCount = Math.max(0, session.messages.length - keep);
+      var kept = removedCount > 0 ? session.messages.slice(-keep) : session.messages.slice();
+
+      // 尽量从用户提问开始保留，避免开头挂一条孤立的助手消息
+      while (kept.length > 1 && kept[0].role === 'assistant') {
+        kept.shift();
+        removedCount++;
+      }
+
+      // 清掉旧用量，让上下文条按新内容重新估算
+      kept.forEach(function (m) { if (m.usage) delete m.usage; });
+
+      session.messages = kept;
+      session.summary = carried.trim();
+      session.compactedAt = Date.now();
+      session.archivedCount = (session.archivedCount || 0) + removedCount;
+      session.updatedAt = Date.now();
+
       persistSessions();
       renderSessionList();
       renderCurrent();
-      showToast('上下文已压缩，已为你开启新对话');
-      return newSession;
+      showToast('上下文已压缩，保留最近 ' + session.messages.length + ' 条，继续在本对话');
+      return session;
     } catch (e) {
       // 降级：压缩失败就保留最近若干条消息，至少别把上下文撑爆
       if (session.messages.length > COMPACT_KEEP_MESSAGES) {
@@ -1332,14 +1339,16 @@
     }, wait);
   }
 
-  function buildSummaryCard(summary) {
+  function buildSummaryCard(summary, archivedCount) {
     var card = document.createElement('div');
     card.className = 'summary-card';
 
     var head = document.createElement('div');
     head.className = 'summary-head';
+    var headText = '更早对话的摘要';
+    if (archivedCount > 0) headText += ' · 已压缩 ' + archivedCount + ' 条';
     head.innerHTML =
-      '<span>来自上一段对话的摘要</span>' +
+      '<span>' + headText + '</span>' +
       '<svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
     var body = document.createElement('div');
@@ -1367,7 +1376,9 @@
       return;
     }
     setHasMessages(true);
-    if (session.summary) els.messages.appendChild(buildSummaryCard(session.summary));
+    if (session.summary) {
+      els.messages.appendChild(buildSummaryCard(session.summary, session.archivedCount || 0));
+    }
 
     var total = session.messages.length;
     var limit = state.renderLimit || 60;
@@ -3427,7 +3438,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.3.2';
+  var APP_VERSION = '1.3.3';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupDrawerGesture();
