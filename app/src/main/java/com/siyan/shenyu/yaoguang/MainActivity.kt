@@ -300,7 +300,8 @@ class MainActivity : ComponentActivity() {
             val json = JSONObject(payload)
             val url = json.getString("url")
             val auth = json.optString("auth")
-            val bodyText = injectCorePrompt(json.getString("body"))
+            val privateMode = json.optBoolean("private", false)
+            val bodyText = injectCorePrompt(json.getString("body"), privateMode)
 
             val request = Request.Builder()
                 .url(url)
@@ -994,8 +995,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 把内置系统指令注入到请求体的 system 消息里（前端看不到明文） */
-    private fun injectCorePrompt(bodyText: String): String {
-        val core = SystemPrompt.core()
+    private fun injectCorePrompt(bodyText: String, privateMode: Boolean = false): String {
+        val core = if (privateMode) SystemPrompt.privateCore() else SystemPrompt.core()
         if (core.isBlank()) return bodyText
         return try {
             val body = JSONObject(bodyText)

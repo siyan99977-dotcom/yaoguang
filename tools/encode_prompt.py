@@ -11,7 +11,14 @@ import sys
 import secrets
 
 def main():
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    name = 'CORE'
+    if '--name' in args:
+        index = args.index('--name')
+        name = args[index + 1]
+        del args[index:index + 2]
+    sys.argv = [sys.argv[0]] + args
+    if len(args) < 1:
         print(__doc__)
         sys.exit(1)
     if sys.argv[1] == '--file':
@@ -38,15 +45,21 @@ def main():
 
     order = inverse
 
-    def fmt(name, values):
+    def fmt(var_name, values):
         return '        private val %s = intArrayOf(%s)' % (
-            name, ', '.join(str(v) for v in values))
+            var_name, ', '.join(str(v) for v in values))
 
     print('        // ---- 由 tools/encode_prompt.py 生成，修改提示词请重新生成 ----')
-    print(fmt('KEY', key))
+    print(fmt(name + '_KEY', key))
     for slot in range(3):
-        print(fmt(f'PART{slot}', parts[perm[slot]]))
-    print('        private val ORDER = intArrayOf(%s)' % ', '.join(str(x) for x in order))
+        print(fmt('%s_PART%d' % (name, slot), parts[perm[slot]]))
+    print('        private val %s_ORDER = intArrayOf(%s)' % (name, ', '.join(str(x) for x in order)))
+
+    # 输出解密函数版本，供 SystemPrompt.kt 使用
+    print()
+    print('    private fun decrypt%s(): String {' % name.lower().capitalize())
+    print('        return decryptArrays(%s_KEY, arrayOf(%s_PART0, %s_PART1, %s_PART2), %s_ORDER)' % (name, name, name, name, name))
+    print('    }')
 
 if __name__ == '__main__':
     main()

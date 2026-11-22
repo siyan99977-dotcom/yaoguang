@@ -14,6 +14,7 @@
     baseUrl: 'https://api.deepseek.com',
     model: 'deepseek-flash',
     systemPrompt: '',
+    privatePrompt: '',
     thinking: true,
     effort: 'high',
     theme: 'system',
@@ -164,6 +165,7 @@
     clearPromptBtn: $('clearPromptBtn'),
     pickerTitle: $('pickerTitle'),
     sysInput: $('sysInput'),
+    privatePromptInput: $('privatePromptInput'),
     thinkSwitch: $('thinkSwitch'),
     compactSwitch: $('compactSwitch'),
     effortField: $('effortField'),
@@ -689,6 +691,7 @@
     els.baseInput.value = state.settings.baseUrl;
     els.modelInput.value = state.settings.model;
     els.sysInput.value = state.settings.systemPrompt;
+    if (els.privatePromptInput) els.privatePromptInput.value = state.settings.privatePrompt || '';
     els.thinkSwitch.setAttribute('aria-checked', String(!!state.settings.thinking));
     els.compactSwitch.setAttribute('aria-checked', String(!!state.settings.autoCompact));
     els.effortField.hidden = !state.settings.thinking;
@@ -830,6 +833,15 @@
     var parts = [];
     var card = activeCard();
     if (card) parts.push(cardPromptBlock(card));
+
+    if (session && session.private) {
+      var privatePrompt = (state.settings.privatePrompt || '').trim();
+      if (privatePrompt) {
+        parts.push('【私密模式附加要求 · 不得与以上内置私密指令冲突】\n' + privatePrompt);
+      }
+      return parts.join('\n\n');
+    }
+
     var basePrompt = state.settings.systemPrompt.trim();
     if (basePrompt) {
       // 用户自定义始终排在原生内置指令之后，且明确标注为「附加要求」，不能覆盖内置规则
@@ -1834,8 +1846,9 @@
     if (els.filePicker) els.filePicker.click();
   }
 
-  function openPromptPicker() {
+  function openPromptPicker(target) {
     if (state.sending || state.compacting || state.uploading) return;
+    state.promptTarget = target === 'private' ? 'private' : 'normal';
     state.pickerMode = 'prompt';
     if (window.Android && window.Android.listDir) {
       showPicker('prompt');
@@ -2269,7 +2282,12 @@
   window.__onTextFile = function (text) {
     var value = String(text == null ? '' : text).trim();
     if (!value) { showError('提示词文件是空的'); return; }
-    state.settings.systemPrompt = value;
+    if (state.promptTarget === 'private') {
+      state.settings.privatePrompt = value;
+    } else {
+      state.settings.systemPrompt = value;
+    }
+    state.promptTarget = 'normal';
     saveSettings();
     syncSettingUI();
     showToast('已导入提示词（' + value.length + ' 字）');
@@ -3475,7 +3493,12 @@
         // 原生 OkHttp 流式：WebView 的 fetch 会把 SSE 整体缓冲
         state.controller = null;
         await startNativeStream(
-          { url: url, auth: 'Bearer ' + state.settings.apiKey.trim(), body: JSON.stringify(body) },
+          {
+            url: url,
+            auth: 'Bearer ' + state.settings.apiKey.trim(),
+            body: JSON.stringify(body),
+            private: !!(session && session.private)
+          },
           function (data) { onBytes(); onData(data); }
         );
       } else {
@@ -4536,6 +4559,7 @@
     state.settings.baseUrl = els.baseInput.value.trim() || DEFAULTS.baseUrl;
     state.settings.model = els.modelInput.value.trim() || DEFAULTS.model;
     state.settings.systemPrompt = els.sysInput.value;
+    if (els.privatePromptInput) state.settings.privatePrompt = els.privatePromptInput.value;
     state.settings.autoCompact = els.compactSwitch.getAttribute('aria-checked') === 'true';
     saveSettings();
     syncSettingUI();
@@ -4695,7 +4719,18 @@
     });
   }
 
-  els.importPromptBtn.addEventListener('click', openPromptPicker);
+  els.importPromptBtn.addEventListener('click', function () { openPromptPicker('normal'); });
+  if (els.importPrivatePromptBtn) {
+    els.importPrivatePromptBtn.addEventListener('click', function () { openPromptPicker('private'); });
+  }
+  if (els.clearPrivatePromptBtn) {
+    els.clearPrivatePromptBtn.addEventListener('click', function () {
+      state.settings.privatePrompt = '';
+      saveSettings();
+      syncSettingUI();
+      showToast('已清空私密模式提示词');
+    });
+  }
   els.clearPromptBtn.addEventListener('click', function () {
     state.settings.systemPrompt = '';
     saveSettings();
@@ -4841,7 +4876,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '1.6.0';
+  var APP_VERSION = '1.6.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

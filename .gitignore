@@ -10,3 +10,4 @@ build/
 local.properties
 
 tools/core_prompt.local.txt
+tools/private_prompt.local.txt

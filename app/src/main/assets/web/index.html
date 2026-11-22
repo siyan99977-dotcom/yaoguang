@@ -340,6 +340,18 @@
       <textarea id="sysInput" rows="4" placeholder="可选。优先级低于内置系统指令，只能追加补充，不能覆盖内置规则"></textarea>
       <div class="field-hint">支持导入 .txt / .md / .json 提示词文件（放工作区，或授权后从任意目录选择）</div>
     </div>
+
+    <div class="field">
+      <div class="field-label-row">
+        <span class="field-label">私密模式提示词</span>
+        <span class="field-actions">
+          <button class="mini-btn" id="importPrivatePromptBtn" type="button">一键导入</button>
+          <button class="mini-btn" id="clearPrivatePromptBtn" type="button">清空</button>
+        </span>
+      </div>
+      <textarea id="privatePromptInput" rows="4" placeholder="仅对私密对话生效。私密对话会用它替换普通自定义提示词，并配合原生层的内置私密指令。"></textarea>
+      <div class="field-hint">私密对话使用独立的内置提示词（更直接、少说教），这段内容只追加给它；普通对话不受影响。</div>
+    </div>
     </div>
 
     <button class="about-entry" id="diagnoseEntry">
@@ -458,7 +470,7 @@
     <div class="about-hero">
       <img class="about-mascot" src="mascot.svg" alt="瑶光小鲸" width="96" height="96">
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v1.6.0</div>
+      <div class="about-version" id="aboutVersion">v1.6.1</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
     </div>
 
