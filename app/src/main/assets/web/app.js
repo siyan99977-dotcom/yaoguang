@@ -528,8 +528,9 @@
   }
 
   function supportsImages() {
-    var meta = modelMeta(state.settings.model);
-    return (meta.input_modalities || []).indexOf('image') >= 0;
+    // 不以前端元数据拦截：模型是否支持图片以 API 返回为准，
+    // 这样即使 /models 没带 input_modalities，也能正常尝试发送图片。
+    return true;
   }
 
   function effortLevels() {
@@ -2427,9 +2428,12 @@
         : '添加附件';
     }
     var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
-    if (imageTab) imageTab.hidden = isFileOnly;
+    // 图片选择统一走系统相册，内置选择器只保留文件
+    if (imageTab) imageTab.hidden = true;
 
-    state.pickerTab = initialTab || (isFileOnly ? 'file' : 'image');
+    state.pickerTab = isFileOnly || state.pickerMode === 'attach'
+      ? 'file'
+      : (initialTab || 'image');
     state.pickerPicked = { image: {}, doc: {} };
     state.imageList = null;
     state.imagesOffset = 0;
@@ -2534,6 +2538,28 @@
     state.dirLoading = false;
     if (state.pickerTab === 'file') renderPicker();
   };
+
+  window.__onPhotosPicked = function (jsonText) {
+    var items = [];
+    try { items = JSON.parse(jsonText || '[]'); } catch (e) { items = []; }
+    var added = 0;
+    items.forEach(function (item) {
+      if (!item || !item.dataUrl) return;
+      state.pendingImages.push({ dataUrl: item.dataUrl, name: item.name || '相册照片' });
+      added++;
+    });
+    if (added) {
+      renderAttachments();
+      updateSendButton();
+      showToast('已加入 ' + added + ' 张照片');
+    }
+  };
+
+  window.__onPhotosError = function (message) {
+    showError(message || '读取照片失败');
+  };
+
+  window.__onPhotosPickCancelled = function () { /* 用户取消 */ };
 
   window.__onImagePicked = function (dataUrl) {
     addPendingImage(dataUrl, '相册照片');
@@ -6385,20 +6411,18 @@
   if (els.plusPhoto) {
     els.plusPhoto.addEventListener('click', function () {
       closePlusSheet();
-      if (!supportsImages()) {
-        showError('当前模型不支持图片输入，可改用文件');
-        return;
+      if (window.Android && window.Android.pickPhotosSystem) {
+        try { window.Android.pickPhotosSystem(); } catch (e) {
+          showError('无法打开系统相册');
+        }
+      } else {
+        showError('当前环境不支持系统相册');
       }
-      openAttachPicker('image');
     });
   }
   if (els.plusCamera) {
     els.plusCamera.addEventListener('click', function () {
       closePlusSheet();
-      if (!supportsImages()) {
-        showError('当前模型不支持图片输入');
-        return;
-      }
       openCamera();
     });
   }
@@ -6860,7 +6884,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.4.0';
+  var APP_VERSION = '2.4.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

@@ -193,6 +193,45 @@ class MainActivity : ComponentActivity() {
             }.start()
         }
 
+    private val photoPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            val uris = mutableListOf<Uri>()
+            if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+                val clip = data.clipData
+                if (clip != null) {
+                    for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+                }
+                data.data?.let { uris.add(it) }
+            }
+            if (uris.isEmpty()) {
+                callJs("window.__onPhotosPickCancelled && window.__onPhotosPickCancelled()")
+                return@registerForActivityResult
+            }
+            Thread {
+                try {
+                    val arr = JSONArray()
+                    uris.forEach { uri ->
+                        val dataUrl = readImageAsDataUrl(uri)
+                        arr.put(JSONObject().put("dataUrl", dataUrl).put("name", "相册照片"))
+                    }
+                    runOnUiThread {
+                        callJs(
+                            "window.__onPhotosPicked && window.__onPhotosPicked(" +
+                                JSONObject.quote(arr.toString()) + ")"
+                        )
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        callJs(
+                            "window.__onPhotosError && window.__onPhotosError(" +
+                                JSONObject.quote(e.message ?: "读取照片失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             callJs("window.__onCameraPermission && window.__onCameraPermission($granted)")
@@ -694,6 +733,34 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 runCatching { speechRecognizer?.stopListening() }
                 callJs("window.__onSpeechEnd && window.__onSpeechEnd()")
+            }
+        }
+
+        /** 系统相册选择器：支持多选，不再使用内置图片网格 */
+        @JavascriptInterface
+        fun pickPhotosSystem() {
+            runOnUiThread {
+                try {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 10)
+                        }
+                    } else {
+                        Intent(Intent.ACTION_GET_CONTENT).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                    }
+                    photoPickerLauncher.launch(intent)
+                } catch (e: Exception) {
+                    callJs(
+                        "window.__onPhotosError && window.__onPhotosError(" +
+                            JSONObject.quote(e.message ?: "无法打开系统相册") + ")"
+                    )
+                }
             }
         }
 
