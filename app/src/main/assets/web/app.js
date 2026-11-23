@@ -24,6 +24,7 @@
     fontSize: 'standard',
     accent: 'blue',
     displayMode: 'performance',
+    language: 'zh-CN',
     disguise: 'normal',
     memoryEnabled: true,
     activeCardId: '',
@@ -257,6 +258,7 @@
     fontChips: $('fontChips'),
     fontSizeChips: $('fontSizeChips'),
     displayModeChips: $('displayModeChips'),
+    languageChips: $('languageChips'),
     accentChips: $('accentChips'),
     micBtn: $('micBtn'),
     importFontBtn: $('importFontBtn'),
@@ -882,6 +884,7 @@
     markChips(els.fontChips, 'fontMode', state.settings.font);
     if (els.fontSizeChips) markChips(els.fontSizeChips, 'fontSize', state.settings.fontSize);
     if (els.displayModeChips) markChips(els.displayModeChips, 'displayMode', state.settings.displayMode);
+    if (els.languageChips) markChips(els.languageChips, 'language', state.settings.language);
     if (els.accentChips) markChips(els.accentChips, 'accent', state.settings.accent);
     renderModelList();
     renderEffortChips();
@@ -1194,6 +1197,10 @@
     if (card) parts.push(cardPromptBlock(card));
 
     parts.push(SENSOR_PROTOCOL);
+
+    var langNames = { 'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語' };
+    var langName = langNames[state.settings.language] || '简体中文';
+    parts.push('【语言】请使用' + langName + '回答，除非用户明确要求使用其他语言。');
 
     if (state.settings.memoryEnabled) {
       parts.push(MEMORY_PROTOCOL);
@@ -6967,6 +6974,19 @@
   els.errorClose.addEventListener('click', hideError);
   els.retryBtn.addEventListener('click', retry);
 
+  if (els.languageChips) {
+    Array.prototype.forEach.call(els.languageChips.querySelectorAll('.chip'), function (btn) {
+      btn.addEventListener('click', function () {
+        var value = btn.dataset.language || 'zh-CN';
+        if (state.settings.language === value) return;
+        state.settings.language = value;
+        saveSettings();
+        // 界面语言需要重建界面，直接重载最干净
+        location.reload();
+      });
+    });
+  }
+
   if (els.displayModeChips) {
     Array.prototype.forEach.call(els.displayModeChips.querySelectorAll('.chip'), function (btn) {
       btn.addEventListener('click', function () {
@@ -7049,7 +7069,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.6.0';
+  var APP_VERSION = '2.6.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
