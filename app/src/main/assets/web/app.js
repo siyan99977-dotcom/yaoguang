@@ -1890,7 +1890,7 @@
       if (state.active) {
         paintHandle(state.active);
         lastPaintAt = performance.now();
-        scrollToBottom(false);
+        // 流式输出只更新内容，不自动滚动，位置完全交给用户
       }
     }, wait);
   }
@@ -4038,6 +4038,8 @@
     state.active = handle;
     paintHandle(handle);
     scrollToBottom(true);
+    // 生成期间不跟随：用户滚到哪就停在哪
+    state.autoScroll = false;
 
     var body = {
       model: state.settings.model.trim() || 'deepseek-flash',
@@ -6858,7 +6860,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.3.1';
+  var APP_VERSION = '2.4.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

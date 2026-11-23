@@ -37,7 +37,7 @@ THE SOFTWARE.
 
 ## 图标
 
-应用图标为本项目自绘的「北斗七星」矢量图（`ic_day_foreground.xml` / `ic_night_foreground.xml`），未使用 DeepSeek 的任何官方标识。关于页角色形象为作者 siyan 的个人设定（私设），经作者本人同意使用。
+应用图标为本项目自绘的四芒星矢量图（`ic_day_foreground.xml` / `ic_night_foreground.xml` 昼夜两套），未使用 DeepSeek 的任何官方标识。关于页北斗七星为自绘装饰图形；作者 siyan 的头像为其个人设定（私设），经作者本人同意使用。
 
 ## 商标
 

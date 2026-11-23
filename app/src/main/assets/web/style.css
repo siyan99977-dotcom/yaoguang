@@ -1869,22 +1869,49 @@ html[data-theme="light"] .drawer {
   padding: 18px 0 22px;
 }
 
-.about-mascot {
-  width: 132px;
-  height: 168px;
-  border-radius: 22px;
-  object-fit: cover;
-  object-position: center top;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .18);
-  animation: mascotFloat 5s ease-in-out infinite;
+.about-beidou {
+  width: 148px;
+  height: 148px;
+  filter: drop-shadow(0 10px 26px rgba(57, 100, 254, .22));
+  animation: mascotFloat 6s ease-in-out infinite;
 }
 
-.about-author {
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--text-3);
-  letter-spacing: .5px;
+.about-beidou .beidou-lines {
+  fill: none;
+  stroke: var(--brand-text);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .55;
 }
+
+.about-beidou .beidou-stars circle { fill: var(--brand-text); opacity: .9; }
+
+.about-beidou .beidou-glow { fill: #F5C24A; opacity: .18; }
+.about-beidou .beidou-alkaid { fill: #F0B53C; }
+.about-beidou .beidou-core { fill: #FFF4CE; }
+
+.about-author-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--inline-code);
+}
+
+.about-author-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.about-author-name { font-size: 13px; color: var(--text); font-weight: 500; }
+.about-author-note { margin-top: 3px; font-size: 11px; color: var(--text-3); }
 
 @keyframes mascotFloat {
   0%, 100% { transform: translateY(0); }
