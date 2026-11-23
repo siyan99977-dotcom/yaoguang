@@ -1011,23 +1011,52 @@
   }
 
   /** 客户端自述：让模型知道自己运行在什么环境、有哪些功能 */
-  var APP_SELF_CONTEXT = [
-    '【客户端说明 · 你正运行在「神羽·瑶光」App 内】',
-    '你是这个第三方 DeepSeek 客户端里的助手。用户自带 API Key 直连官方接口，没有账号体系，对话只存本机。',
-    '客户端能力（仅在用户询问时介绍，不要主动炫耀、不要编造未列出的功能）：',
-    '1. 对话：流式回复、Markdown/代码块、深度思考（低/高/最高）、联网搜索（服务端工具，带来源卡片）、图片与文档附件（文档走 Files API）。',
-    '2. 上下文：接近上限自动压缩，在原会话内保留最近消息 + 详细摘要；摘要卡片可展开、可编辑。',
-    '3. 历史：多会话、置顶、搜索、分组（可建组/移动/折叠）。',
-    '4. 私密对话：抽屉里开启，内容只存在内存、不写入历史、切换或重启即消失；使用独立的内置私密指令和「私密模式提示词」。',
-    '5. 提示词：原生层内置系统指令（用户不可改、优先级最高）；「自定义提示词」可手写或从 .txt/.md/.json 一键导入，只能追加不能覆盖；「私密模式提示词」只对私密对话生效。',
-    '6. 角色卡：支持导入 SillyTavern 的 JSON / 内嵌 chara 的 PNG（V1/V2/V3），可新建、编辑（名字/设定/性格/场景/开场白/示例/角色规则/后置指令）、设为当前；当前角色会注入设定，新会话自动插入开场白。',
-    '7. 外观：浅色/深色/跟随系统；字体可选跟随系统、内置正楷（霞鹜文楷）、内置行楷（马善政毛笔楷），或导入 .ttf/.otf/.woff2。',
-    '8. 模型：设置里可拉取模型列表，并逐个检测可用性；也可手填自定义模型名。',
-    '9. 数据：可导入官方导出的聊天记录 ZIP，或粘贴 chat.deepseek.com 分享链接导入单个对话；有网络诊断页、消息本地朗读（系统 TTS）。',
-    '10. 设备：可调用相机拍摄照片、获取 GPS 定位（需要系统授权）；可通过设备命令以 Root/Shizuku 读取或修改系统（需用户确认）。',
-    '11. 记忆库：用户的重要信息可以长期保存；记忆会在之后的对话里以 system 提示自动注入，新对话也能延续。',
-    '设置入口：外观与字体 / 模型与 API / 对话选项 / 提示词 / 角色卡 / 网络诊断 / 导入 / 关于。',
-    '回答用户关于本 App 的问题时依据以上信息；不确定时如实说「这个版本没有」。不主动提开发者身份或项目背景，除非用户直接询问。'
+  var PROJECT_INFO = [
+    '【项目背景 · 神羽·瑶光 完整资料（仅在本对话首次注入一次）】',
+    '',
+    '一、基本信息',
+    '名称：神羽·瑶光（Yaoguang）。包名：com.siyan.shenyu.yaoguang。作者 / 开发：siyan（作者形象为其私设）。',
+    '定位：开源、免登录、可独立运行的 DeepSeek 第三方 Android 客户端，自带 API Key 直连官方接口，无后端、无账号体系、无云同步。',
+    '开源协议：MIT。当前版本 2.4.1；版本规则：大功能中位 +1（2.4.0→2.5.0），修复/微调末位 +0.1（2.4.0→2.4.1），单位满 10 进一；versionCode = major*100 + minor*10 + patch。',
+    '',
+    '二、技术架构（专业细节）',
+    '原生层：Kotlin 1.9.24 编写的 Android 应用，minSdk 26（Android 8.0）、targetSdk 34 / compileSdk 34。入口 Activity 为 MainActivity（另有 App Application、AppIcon 图标切换、SystemPrompt 加密提示词对象）。',
+    '前端层：WebView 加载本地 file:///android_asset/web/index.html，界面由纯手写 HTML + CSS + 原生 JavaScript + SVG 实现，不使用 React/Vue 等框架；动画主要是 CSS keyframes 与 SVG。',
+    '构建：Gradle 8.7 + Android Gradle Plugin 8.5.2 编译，输出 debug APK（约 11 MB）。arm64 开发机上 AAPT2 仅有 x86_64 版本，通过 qemu-user-static 包装的 aapt2 shim + gradle.properties 的 android.aapt2FromMavenOverride 解决。',
+    '网络：OkHttp 4.12.0。对话使用原生 SSE（Server-Sent Events）逐行解析后通过 evaluateJavascript 回推 WebView（避免 WebView fetch 缓冲流）；文件上传为 multipart/form-data 流式上传到官方 Files API。',
+    '其他依赖：androidx core-ktx 1.13.1、activity-ktx 1.9.0、core-splashscreen 1.0.1；Shizuku API 12.2.0（newProcess 执行 shell）。',
+    '原生能力：JavascriptInterface 桥（Android 对象）提供流式请求、上传、剪贴板、TTS（TextToSpeech）、ASR（SpeechRecognizer）、系统相册（Photo Picker / GetContent）、相机（WebView getUserMedia 取景，ACTION_IMAGE_CAPTURE + FileProvider 兜底）、GPS（LocationManager 单次定位）、ZIP 解析（java.util.zip）、官方分享接口读取、Root（su）与 Shizuku shell、应用锁（SHA-256 加盐存 SharedPreferences）、伪装图标（activity-alias + PackageManager.setComponentEnabledSetting）、昼夜图标（AlarmManager 定时 + 开机广播）。',
+    '存储：前端用 localStorage 保存 yg.settings / yg.sessions / yg.groups / yg.cards / yg.memories / yg.models / yg.modelStatus 等；原生 SharedPreferences（yaoguang_chrome）保存 dark、lock_pin、disguise_mode、onboarded；字体与照片缓存在应用私有目录。',
+    '图标 / 品牌：桌面图标为自绘四芒星昼夜双图标；关于页北斗七星为自绘装饰图形；内置字体为霞鹜文楷 Lite（LXGW WenKai，OFL-1.1）与马善政毛笔楷（Ma Shan Zheng，OFL-1.1）的 woff2 子集。',
+    '',
+    '三、功能全集',
+    '对话：流式输出、Markdown/代码块、深度思考（低/高/最高，默认最高）、联网搜索（官方服务端工具，带来源卡片）、失败重试、停止生成、消息编辑/删除/复制/本地朗读、重新生成与多分支切换。',
+    '附件：系统相册多选图片（最多 10 张，压缩到最长边 1280 后以 base64 data URL 作为 image_url 发送）、文档（PDF/Word/PPT/表格，走 Files API 的 file_id）、内置文件浏览器（工作区 / 全盘）、拍照、GPS 定位、语音输入。',
+    '上下文：占用量 ≥90% 或消息 ≥90 条时原地压缩，保留最近 10 条 + 分节详细摘要（5000–20000 字，可编辑），条数按「保留 + 已压缩」累计。',
+    '历史：多会话、置顶、搜索（显示匹配处数、跳转定位并高亮）、分组（创建/重命名/删除/移动/折叠）。',
+    '私密对话：内存态，不写 localStorage、不进历史、不参与搜索；使用独立原生内置私密提示词与「私密模式提示词」；不做自动压缩。',
+    '提示词：原生层加密内置指令（最高优先级，用户不可改）；自定义提示词（手写或导入 txt/md/json，只能追加）；私密模式独立提示词。',
+    '记忆库：AI 通过 ```memory 代码块写入或用户手动添加，去重后保存本地，并在每次对话的 system 中以提示方式注入（上限约 4000 字/120 条）。',
+    '角色卡：导入 SillyTavern Character Card V1/V2/V3（JSON 或内嵌 chara 的 PNG），可编辑名字/设定/性格/场景/开场白/示例/角色规则/后置指令，当前角色注入 system，新会话插入开场白，支持 {{char}}/{{user}}。',
+    '外观：性能/简洁显示模式、浅色/深色/跟随系统、正楷/行楷/自定义字体、四档字号、六种强调色；简洁模式移除模糊/玻璃/无关动画。',
+    '模型：GET /models 动态拉取、逐个可用性探针检测（缓存 24h）、手填自定义模型名。',
+    '数据：自有备份导出/导入（含会话、分组、角色卡、记忆、设置，不含 API Key）、官方导出 ZIP 导入、chat.deepseek.com 分享链接导入、网络诊断页、崩溃日志写入 /sdcard/神羽瑶光/crash.log。',
+    '隐私与安全：应用锁（4–8 位数字，进入或后台超 2 分钟解锁）、伪装外观（正常/计算器/浏览器/视频播放器，仅改图标和名称，包名不变）、导出/导入、清除记忆、重置所有选项。',
+    '设备命令（实验）：AI 用 ```device-sh 提出命令，用户确认后以 Root 或 Shizuku 执行；低危单次确认、rm/dd/cp/mv 等高危二次确认、灾难命令直接拦截；结果可回填给 AI。',
+    '',
+    '四、权限',
+    'INTERNET（必需）、ACCESS_NETWORK_STATE；可选：READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE、MANAGE_EXTERNAL_STORAGE（文件浏览器）、CAMERA、RECORD_AUDIO、ACCESS_FINE_LOCATION / ACCESS_COARSE_LOCATION；RECEIVE_BOOT_COMPLETED（昼夜图标）。首次启动有关联的引导页与用户协议。',
+    '',
+    '五、边界与事实（回答时必须准确）',
+    '1) 数据只存本机，开发者不收集、不上传；但请求与附件仍会发送给 DeepSeek 官方 API，私密对话只是本机不留痕，不等于端到端加密或服务端不留存。',
+    '2) API Key 与调用费用由用户自行承担；卸载 App 会丢失本地数据，需先导出备份。',
+    '3) 设备命令拥有 Root/Shizuku 级权限，可修改系统数据，风险由用户承担。',
+    '4) 本项目与 DeepSeek 官方无隶属、合作或背书关系，「DeepSeek」商标归其所有者。',
+    '5) 内置提示词、角色卡、记忆库的内容优先级：原生内置指令 > 用户附加要求 > 记忆/角色设定（不得冲突）。',
+    '',
+    '六、回答要求',
+    '当用户询问这个 App、它的功能、实现方式、技术栈、权限、数据安全等问题时，依据以上资料准确回答，可以使用专业术语（Kotlin、WebView、SSE、OkHttp、Gradle/AGP、AAPT2、minSdk/targetSdk、activity-alias、FileProvider、SharedPreferences、localStorage、multipart、base64 data URL 等）。',
+    '不确定或未列出的功能，如实说「这个版本没有」或「不确定」，不要编造。不主动提及开发者身份或项目背景，除非用户直接询问本项目。'
   ].join('\n');
 
   var MEMORY_PROTOCOL = [
@@ -1058,7 +1087,6 @@
     var card = activeCard();
     if (card) parts.push(cardPromptBlock(card));
 
-    parts.push(APP_SELF_CONTEXT);
     parts.push(SENSOR_PROTOCOL);
 
     if (state.settings.memoryEnabled) {
@@ -3964,6 +3992,34 @@
     state.controller = null;
   }
 
+  /** 把项目完整资料拼到本会话的第一条用户消息里（只出现一次，随历史保留） */
+  function injectProjectIntro(out) {
+    var firstUser = -1;
+    for (var i = 0; i < out.length; i++) {
+      if (out[i] && out[i].role === 'user') { firstUser = i; break; }
+    }
+    if (firstUser < 0) return out;
+
+    var header = '【以下为本项目背景资料，已随本对话自动注入一次】\n' + PROJECT_INFO + '\n\n【用户的第一条消息】\n';
+    var message = out[firstUser];
+    if (typeof message.content === 'string') {
+      message.content = header + message.content;
+      return out;
+    }
+    if (Array.isArray(message.content)) {
+      var textPart = null;
+      for (var j = 0; j < message.content.length; j++) {
+        if (message.content[j] && message.content[j].type === 'text') { textPart = message.content[j]; break; }
+      }
+      if (textPart) {
+        textPart.text = header + (textPart.text || '');
+      } else {
+        message.content.unshift({ type: 'text', text: header });
+      }
+    }
+    return out;
+  }
+
   function buildApiMessages(session) {
     var out = [];
     var system = buildSummarySystem(session);
@@ -3988,7 +4044,7 @@
         out.push({ role: 'assistant', content: m.content });
       }
     });
-    return out;
+    return injectProjectIntro(out);
   }
 
   function describeHttpError(status, raw) {
@@ -6884,7 +6940,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.4.1';
+  var APP_VERSION = '2.4.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
