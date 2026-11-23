@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private var pageReady = false
     private var keepAliveCount = 0
+    private var isForeground = false
 
     @Synchronized
     private fun acquireKeepAlive() {
@@ -413,13 +414,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
+        ReplyNotifier.cancel(this)
         if (::webView.isInitialized) {
             runCatching { webView.resumeTimers() }
         }
         callJs("window.__onAppResume && window.__onAppResume()")
     }
 
+    override fun onPause() {
+        isForeground = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        ReplyNotifier.cancel(this)
         streamCall?.cancel()
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         runCatching { speechRecognizer?.destroy() }
@@ -482,6 +491,7 @@ class MainActivity : ComponentActivity() {
 
             Thread {
                 var pending = StringBuilder()
+                var preview = StringBuilder()
                 var lastFlush = SystemClock.elapsedRealtime()
 
                 fun flush(force: Boolean) {
@@ -508,7 +518,18 @@ class MainActivity : ComponentActivity() {
                         while (true) {
                             val line = source.readUtf8Line() ?: break
                             if (!line.startsWith("data:")) continue
-                            pending.append(line.removePrefix("data:").trim()).append('\n')
+                            val data = line.removePrefix("data:").trim()
+                            pending.append(data).append('\n')
+                            if (preview.length < 60 && data != "[DONE]") {
+                                runCatching {
+                                    val obj = JSONObject(data)
+                                    val delta = obj.optJSONArray("choices")
+                                        ?.optJSONObject(0)
+                                        ?.optJSONObject("delta")
+                                    val chunk = delta?.optString("content").orEmpty()
+                                    if (chunk.isNotEmpty()) preview.append(chunk)
+                                }
+                            }
                             flush(false)
                         }
                         flush(true)
@@ -519,6 +540,9 @@ class MainActivity : ComponentActivity() {
                 } finally {
                     if (streamCall === call) streamCall = null
                     releaseKeepAlive()
+                    if (!isForeground) {
+                        ReplyNotifier.show(this@MainActivity, preview.toString())
+                    }
                 }
             }.start()
         }
