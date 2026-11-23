@@ -682,11 +682,34 @@
 
   <div class="page-body">
     <div class="about-hero">
-      <img class="about-mascot" src="author.jpg" alt="作者 siyan 的私设形象">
+      <svg class="about-beidou" viewBox="0 0 108 108" aria-label="北斗七星">
+        <g class="beidou-lines">
+          <path d="M18 88 L34 72 L48 58 L62 48" />
+          <path d="M62 48 L84 54 L82 76 L58 70 Z" />
+        </g>
+        <g class="beidou-stars">
+          <circle cx="34" cy="72" r="3.1" />
+          <circle cx="48" cy="58" r="3.4" />
+          <circle cx="62" cy="48" r="2.9" />
+          <circle cx="84" cy="54" r="3.2" />
+          <circle cx="82" cy="76" r="3.1" />
+          <circle cx="58" cy="70" r="3.0" />
+        </g>
+        <circle class="beidou-glow" cx="18" cy="88" r="11" />
+        <circle class="beidou-alkaid" cx="18" cy="88" r="6.2" />
+        <circle class="beidou-core" cx="18" cy="88" r="2.4" />
+      </svg>
       <div class="about-name">神羽 · 瑶光</div>
       <div class="about-version" id="aboutVersion">v2.4.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
-      <div class="about-author">作者：siyan</div>
+
+      <div class="about-author-card">
+        <img class="about-author-avatar" src="author.jpg" alt="作者 siyan 的私设形象">
+        <div class="about-author-main">
+          <div class="about-author-name">作者：siyan</div>
+          <div class="about-author-note">形象：私设</div>
+        </div>
+      </div>
     </div>
 
     <div class="about-section">
