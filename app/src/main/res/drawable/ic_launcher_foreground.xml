@@ -1,55 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 瑶光小鲸：本项目原创手绘矢量吉祥物，仅以鲸鱼为原型，不含任何官方标识 -->
+<!-- 白天：白底 + 深蓝北斗七星 + 金色摇光（最亮） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 摇光（Alkaid）的柔光：北斗最亮的一颗 -->
+    <path
+        android:pathData="M7, 88 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0"
+        android:fillColor="#E2A93B"
+        android:fillAlpha="0.22" />
 
-    <!-- 尾鳍 -->
+    <!-- 斗柄与斗身连线 -->
     <path
-        android:pathData="M72,54 q12,-10 18,-3 q-3,10 -13,11 z"
-        android:fillColor="#4D7FE8" />
-
-    <!-- 左侧胸鳍 -->
+        android:pathData="M18,88 L34,72 L48,58 L62,48"
+        android:strokeColor="#3A5BB8"
+        android:strokeAlpha="0.85"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
     <path
-        android:pathData="M34,62 q-7,4 -3,11 q7,-2 10,-9 z"
-        android:fillColor="#4D7FE8" />
-
-    <!-- 身体 -->
+        android:pathData="M62,48 L84,54 L82,76 L58,70 Z"
+        android:strokeColor="#3A5BB8"
+        android:strokeAlpha="0.85"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
     <path
-        android:pathData="M32,60 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0"
-        android:fillColor="#7FB2FF" />
-
-    <!-- 肚皮 -->
+        android:pathData="M30.9, 72 a3.1,3.1 0 1,0 6.2,0 a3.1,3.1 0 1,0 -6.2,0"
+        android:fillColor="#2E4E9E"
+        android:fillAlpha="0.95" />
     <path
-        android:pathData="M38,67 a16,11 0 1,0 32,0 a16,11 0 1,0 -32,0"
-        android:fillColor="#E4F0FF" />
-
-    <!-- 眼睛 -->
+        android:pathData="M44.6, 58 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0"
+        android:fillColor="#2E4E9E"
+        android:fillAlpha="0.95" />
     <path
-        android:pathData="M43.5,54 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
-        android:fillColor="#FFFFFF" />
+        android:pathData="M59.1, 48 a2.9,2.9 0 1,0 5.8,0 a2.9,2.9 0 1,0 -5.8,0"
+        android:fillColor="#2E4E9E"
+        android:fillAlpha="0.95" />
     <path
-        android:pathData="M58.5,54 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
-        android:fillColor="#FFFFFF" />
+        android:pathData="M80.8, 54 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0"
+        android:fillColor="#2E4E9E"
+        android:fillAlpha="0.95" />
     <path
-        android:pathData="M45,55 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#101828" />
+        android:pathData="M78.9, 76 a3.1,3.1 0 1,0 6.2,0 a3.1,3.1 0 1,0 -6.2,0"
+        android:fillColor="#2E4E9E"
+        android:fillAlpha="0.95" />
     <path
-        android:pathData="M60,55 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#101828" />
-
-    <!-- 腮红 -->
+        android:pathData="M55.0, 70 a3.0,3.0 0 1,0 6.0,0 a3.0,3.0 0 1,0 -6.0,0"
+        android:fillColor="#2E4E9E"
+        android:fillAlpha="0.95" />
     <path
-        android:pathData="M38.5,61 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
-        android:fillColor="#FFB3C7" />
+        android:pathData="M11.8, 88 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0"
+        android:fillColor="#E2A93B" />
     <path
-        android:pathData="M64.3,61 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
-        android:fillColor="#FFB3C7" />
-
-    <!-- 额头星芒（瑶光） -->
-    <path
-        android:pathData="M54,26 L56.2,33.2 L63.5,35.4 L56.2,37.6 L54,44.8 L51.8,37.6 L44.5,35.4 L51.8,33.2 Z"
-        android:fillColor="#FFD27F" />
+        android:pathData="M15.396, 88 a2.604,2.604 0 1,0 5.208,0 a2.604,2.604 0 1,0 -5.208,0"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92" />
 </vector>
