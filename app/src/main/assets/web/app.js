@@ -279,7 +279,9 @@
     characterBody: $('characterBody'),
     characterEntrySub: $('characterEntrySub'),
     effortChips: $('effortChips'),
-    effortRange: $('effortRange'),
+    effortSlider: $('effortSlider'),
+    effortFill: $('effortFill'),
+    effortThumb: $('effortThumb'),
     effortLabels: $('effortLabels'),
     modelSheet: $('modelSheet'),
     modelBackdrop: $('modelBackdrop'),
@@ -892,35 +894,123 @@
     });
   }
 
-  function updateEffortLabels(levels, index) {
-    if (els.effortLabels) {
-      els.effortLabels.innerHTML = '';
-      levels.forEach(function (level, i) {
-        var span = document.createElement('span');
-        span.textContent = EFFORT_LABELS[level] || level;
-        if (i === index) span.className = 'on';
-        els.effortLabels.appendChild(span);
-      });
+  var effortSliderLevels = ['low', 'high', 'max'];
+  var effortSliderIndex = 2;
+  var effortSliderDragging = false;
+  var effortSliderRatio = 1;
+
+  function effortRatioForIndex(index) {
+    var count = effortSliderLevels.length;
+    return count > 1 ? index / (count - 1) : 1;
+  }
+
+  function markEffortLabels(index) {
+    if (!els.effortLabels) return;
+    Array.prototype.forEach.call(els.effortLabels.children, function (child, i) {
+      child.classList.toggle('on', i === index);
+    });
+  }
+
+  function setEffortVisual(ratio) {
+    var count = effortSliderLevels.length;
+    if (count < 2) ratio = 1;
+    ratio = Math.min(1, Math.max(0, ratio));
+    effortSliderRatio = ratio;
+    var index = Math.round(ratio * (count - 1));
+    if (els.effortSlider) {
+      els.effortSlider.style.setProperty('--fill', (ratio * 100).toFixed(1) + '%');
+      els.effortSlider.setAttribute('aria-valuenow', String(index));
+      els.effortSlider.setAttribute('aria-valuemax', String(Math.max(0, count - 1)));
     }
-    if (els.effortRange) {
-      var percent = levels.length > 1 ? (index / (levels.length - 1)) * 100 : 100;
-      els.effortRange.style.setProperty('--fill', percent.toFixed(1) + '%');
-    }
+    markEffortLabels(index);
+    return index;
+  }
+
+  function commitEffortIndex(index) {
+    if (index < 0) index = 0;
+    if (index >= effortSliderLevels.length) index = effortSliderLevels.length - 1;
+    effortSliderIndex = index;
+    state.settings.effort = effortSliderLevels[index];
+    saveSettings();
+    setEffortVisual(effortRatioForIndex(index));
+    showToast('思考强度：' + (EFFORT_LABELS[state.settings.effort] || state.settings.effort));
   }
 
   function renderEffortChips() {
-    var levels = effortLevels();
-    if (!els.effortRange) {
-      // 兼容旧 UI
-      if (els.effortChips) els.effortChips.innerHTML = '';
-      return;
+    effortSliderLevels = effortLevels();
+    var index = effortSliderLevels.indexOf(state.settings.effort);
+    if (index < 0) index = effortSliderLevels.length - 1;
+    effortSliderIndex = index;
+
+    if (els.effortLabels) {
+      els.effortLabels.innerHTML = '';
+      effortSliderLevels.forEach(function (level, i) {
+        var span = document.createElement('span');
+        span.textContent = EFFORT_LABELS[level] || level;
+        span.addEventListener('click', function (event) {
+          event.stopPropagation();
+          commitEffortIndex(i);
+        });
+        els.effortLabels.appendChild(span);
+      });
     }
-    var index = levels.indexOf(state.settings.effort);
-    if (index < 0) index = levels.length - 1;
-    els.effortRange.max = String(Math.max(0, levels.length - 1));
-    els.effortRange.value = String(index);
-    els.effortRange.disabled = levels.length < 2;
-    updateEffortLabels(levels, index);
+    setEffortVisual(effortRatioForIndex(index));
+  }
+
+  function setupEffortSlider() {
+    var slider = els.effortSlider;
+    if (!slider) return;
+    var track = slider.querySelector('.effort-track');
+
+    function ratioFromEvent(event) {
+      if (!track) return effortSliderRatio;
+      var rect = track.getBoundingClientRect();
+      if (!rect.width) return effortSliderRatio;
+      return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    }
+
+    slider.addEventListener('pointerdown', function (event) {
+      effortSliderDragging = true;
+      slider.classList.add('dragging');
+      try { slider.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
+      setEffortVisual(ratioFromEvent(event));
+      event.preventDefault();
+    });
+
+    slider.addEventListener('pointermove', function (event) {
+      if (!effortSliderDragging) return;
+      setEffortVisual(ratioFromEvent(event));
+      event.preventDefault();
+    });
+
+    function finishDrag() {
+      if (!effortSliderDragging) return;
+      effortSliderDragging = false;
+      slider.classList.remove('dragging');
+      var count = effortSliderLevels.length;
+      var index = Math.round(effortSliderRatio * (count - 1));
+      commitEffortIndex(index);
+    }
+
+    slider.addEventListener('pointerup', finishDrag);
+    slider.addEventListener('pointercancel', finishDrag);
+    slider.addEventListener('lostpointercapture', finishDrag);
+
+    slider.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        commitEffortIndex(effortSliderIndex - 1);
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        commitEffortIndex(effortSliderIndex + 1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        commitEffortIndex(0);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        commitEffortIndex(effortSliderLevels.length - 1);
+      }
+    });
   }
 
   function syncModelTools() {
@@ -6911,20 +7001,7 @@
     });
   }
 
-  if (els.effortRange) {
-    els.effortRange.addEventListener('input', function () {
-      var levels = effortLevels();
-      var index = parseInt(els.effortRange.value, 10) || 0;
-      if (index < 0) index = 0;
-      if (index >= levels.length) index = levels.length - 1;
-      state.settings.effort = levels[index];
-      saveSettings();
-      updateEffortLabels(levels, index);
-    });
-    els.effortRange.addEventListener('change', function () {
-      showToast('思考强度：' + (EFFORT_LABELS[state.settings.effort] || state.settings.effort));
-    });
-  }
+  setupEffortSlider();
 
   if (els.micBtn) els.micBtn.addEventListener('click', toggleMic);
 
@@ -6972,7 +7049,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.5.1';
+  var APP_VERSION = '2.5.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
@@ -7052,12 +7129,30 @@
     sky.appendChild(frag);
   })();
 
+  (function buildBootDust() {
+    var dust = $('bootDust');
+    if (!dust) return;
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < 16; i++) {
+      var particle = document.createElement('span');
+      var size = Math.random() < 0.3 ? 4 : (Math.random() < 0.6 ? 3 : 2);
+      particle.style.left = (Math.random() * 100).toFixed(2) + '%';
+      particle.style.width = size + 'px';
+      particle.style.height = size + 'px';
+      particle.style.setProperty('--dur', (5 + Math.random() * 4).toFixed(2) + 's');
+      particle.style.setProperty('--delay', (-Math.random() * 6).toFixed(2) + 's');
+      particle.style.setProperty('--drift', ((Math.random() * 2 - 1) * 40).toFixed(0) + 'px');
+      frag.appendChild(particle);
+    }
+    dust.appendChild(frag);
+  })();
+
   (function dismissBoot() {
     var boot = $('boot');
     if (!boot) return;
     var shownAt = performance.now();
     // 启动动画约 3 秒：北斗连线 + 标题 + 进度条走完再淡出
-    var MIN_VISIBLE = 2850;
+    var MIN_VISIBLE = 2950;
 
     function done() {
       var wait = Math.max(0, MIN_VISIBLE - (performance.now() - shownAt));

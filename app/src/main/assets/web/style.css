@@ -1131,59 +1131,140 @@ html[data-theme="dark"] .boot-progress { background: rgba(255, 255, 255, .12); }
   }
 }
 
-/* ---------- 思考强度滑块 ---------- */
+/* ---------- 思考强度滑块（自定义拖动） ---------- */
 
-.effort-slider { padding: 4px 2px 0; }
-
-.effort-slider input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 30px;
-  margin: 0;
-  background: transparent;
+.effort-slider {
+  position: relative;
+  padding: 12px 10px 0;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
 }
 
-.effort-slider input[type="range"]::-webkit-slider-runnable-track {
+.effort-track {
+  position: relative;
   height: 6px;
+  margin: 0 10px;
   border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    var(--brand) 0%,
-    var(--brand) var(--fill, 100%),
-    var(--border-l3) var(--fill, 100%),
-    var(--border-l3) 100%
-  );
+  background: var(--border-l3);
 }
 
-.effort-slider input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 24px;
-  height: 24px;
-  margin-top: -9px;
+.effort-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--fill, 100%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), var(--brand-hover));
+  transition: width .24s cubic-bezier(.22, .61, .36, 1);
+}
+
+.effort-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--fill, 100%);
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: 3px solid var(--brand);
   background: var(--bg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
-  transition: box-shadow .2s var(--ease), transform .12s var(--ease);
+  transform: translate(-50%, -50%);
+  transition: left .24s cubic-bezier(.22, .61, .36, 1),
+              transform .16s var(--ease),
+              box-shadow .2s var(--ease);
+  will-change: left, transform;
 }
 
-.effort-slider input[type="range"]:active::-webkit-slider-thumb {
-  transform: scale(1.08);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .24);
+.effort-slider.dragging .effort-fill,
+.effort-slider.dragging .effort-thumb { transition: none; }
+
+.effort-slider.dragging .effort-thumb {
+  transform: translate(-50%, -50%) scale(1.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .26);
 }
 
 .effort-labels {
   display: flex;
   justify-content: space-between;
-  margin-top: 2px;
+  margin: 11px 10px 0;
   font-size: 11px;
   color: var(--text-3);
+  user-select: none;
 }
 
-.effort-labels span { transition: color .2s var(--ease), font-weight .2s var(--ease); }
-.effort-labels span.on { color: var(--brand-text); font-weight: 600; }
+.effort-labels span {
+  transition: color .18s var(--ease), transform .18s var(--ease);
+}
+
+.effort-labels span.on {
+  color: var(--brand-text);
+  font-weight: 600;
+  transform: translateY(-1px);
+}
+
+/* 启动动画的持续运动层：保证 3 秒内每一帧都在变化 */
+.boot-aura {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 520px;
+  height: 520px;
+  margin: -260px 0 0 -260px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 72%, rgba(226, 169, 59, .10) 84%, transparent 100%);
+  animation: bootAuraSpin 5.6s linear infinite;
+  will-change: transform;
+}
+
+html[data-theme="dark"] .boot-aura {
+  background: conic-gradient(from 0deg, transparent 0 68%, rgba(120, 160, 255, .10) 82%, transparent 100%);
+}
+
+@keyframes bootAuraSpin {
+  to { transform: rotate(360deg); }
+}
+
+.boot-dust {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.boot-dust span {
+  position: absolute;
+  bottom: -8px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #e2b45c;
+  opacity: .5;
+  animation: bootDustRise var(--dur, 6s) linear var(--delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+html[data-theme="dark"] .boot-dust span { background: #ffe6a0; }
+
+@keyframes bootDustRise {
+  0% { transform: translate3d(0, 0, 0) scale(.6); opacity: 0; }
+  12% { opacity: .65; }
+  80% { opacity: .4; }
+  100% { transform: translate3d(var(--drift, 12px), -110vh, 0) scale(1.1); opacity: 0; }
+}
+
+.boot-beidou {
+  animation: bbFloat 4.2s ease-in-out infinite;
+}
+
+@keyframes bbFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.bb-glow { animation: bbGlowIn .8s ease-out 1s both, bbGlowPulse 2.2s ease-in-out 1.6s infinite; }
+
+.boot-progress i { animation-duration: 2.4s; }
 
 /* ---------- 历史对话抽屉 ---------- */
 
