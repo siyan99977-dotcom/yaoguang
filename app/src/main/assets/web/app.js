@@ -279,6 +279,8 @@
     characterBody: $('characterBody'),
     characterEntrySub: $('characterEntrySub'),
     effortChips: $('effortChips'),
+    effortRange: $('effortRange'),
+    effortLabels: $('effortLabels'),
     modelSheet: $('modelSheet'),
     modelBackdrop: $('modelBackdrop'),
     modelList: $('modelList'),
@@ -890,21 +892,35 @@
     });
   }
 
+  function updateEffortLabels(levels, index) {
+    if (els.effortLabels) {
+      els.effortLabels.innerHTML = '';
+      levels.forEach(function (level, i) {
+        var span = document.createElement('span');
+        span.textContent = EFFORT_LABELS[level] || level;
+        if (i === index) span.className = 'on';
+        els.effortLabels.appendChild(span);
+      });
+    }
+    if (els.effortRange) {
+      var percent = levels.length > 1 ? (index / (levels.length - 1)) * 100 : 100;
+      els.effortRange.style.setProperty('--fill', percent.toFixed(1) + '%');
+    }
+  }
+
   function renderEffortChips() {
     var levels = effortLevels();
-    els.effortChips.innerHTML = '';
-    levels.forEach(function (level) {
-      var btn = document.createElement('button');
-      btn.className = 'chip' + (state.settings.effort === level ? ' selected' : '');
-      btn.dataset.effort = level;
-      btn.textContent = EFFORT_LABELS[level] || level;
-      btn.addEventListener('click', function () {
-        state.settings.effort = level;
-        saveSettings();
-        renderEffortChips();
-      });
-      els.effortChips.appendChild(btn);
-    });
+    if (!els.effortRange) {
+      // 兼容旧 UI
+      if (els.effortChips) els.effortChips.innerHTML = '';
+      return;
+    }
+    var index = levels.indexOf(state.settings.effort);
+    if (index < 0) index = levels.length - 1;
+    els.effortRange.max = String(Math.max(0, levels.length - 1));
+    els.effortRange.value = String(index);
+    els.effortRange.disabled = levels.length < 2;
+    updateEffortLabels(levels, index);
   }
 
   function syncModelTools() {
@@ -6895,6 +6911,21 @@
     });
   }
 
+  if (els.effortRange) {
+    els.effortRange.addEventListener('input', function () {
+      var levels = effortLevels();
+      var index = parseInt(els.effortRange.value, 10) || 0;
+      if (index < 0) index = 0;
+      if (index >= levels.length) index = levels.length - 1;
+      state.settings.effort = levels[index];
+      saveSettings();
+      updateEffortLabels(levels, index);
+    });
+    els.effortRange.addEventListener('change', function () {
+      showToast('思考强度：' + (EFFORT_LABELS[state.settings.effort] || state.settings.effort));
+    });
+  }
+
   if (els.micBtn) els.micBtn.addEventListener('click', toggleMic);
 
   Array.prototype.forEach.call(els.fontChips.querySelectorAll('.chip'), function (btn) {
@@ -6941,7 +6972,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.5.0';
+  var APP_VERSION = '2.5.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
@@ -6999,17 +7030,40 @@
   updateContextBar();
   setTimeout(function () { fetchModels(false); }, 600);
 
+  (function buildBootSky() {
+    var sky = $('bootSky');
+    if (!sky) return;
+    var dark = document.documentElement.dataset.theme === 'dark';
+    if (!dark) return;
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < 90; i++) {
+      var star = document.createElement('span');
+      star.className = 'boot-star';
+      var size = Math.random() < 0.1 ? 3 : (Math.random() < 0.45 ? 2 : 1.4);
+      star.style.left = (Math.random() * 100).toFixed(2) + '%';
+      star.style.top = (Math.random() * 100).toFixed(2) + '%';
+      star.style.width = size + 'px';
+      star.style.height = size + 'px';
+      star.style.setProperty('--tw', (1.6 + Math.random() * 2.6).toFixed(2) + 's');
+      star.style.setProperty('--td', (Math.random() * 2.4).toFixed(2) + 's');
+      star.style.opacity = (0.25 + Math.random() * 0.7).toFixed(2);
+      frag.appendChild(star);
+    }
+    sky.appendChild(frag);
+  })();
+
   (function dismissBoot() {
     var boot = $('boot');
     if (!boot) return;
     var shownAt = performance.now();
-    var MIN_VISIBLE = 380;
+    // 启动动画约 3 秒：北斗连线 + 标题 + 进度条走完再淡出
+    var MIN_VISIBLE = 2850;
 
     function done() {
       var wait = Math.max(0, MIN_VISIBLE - (performance.now() - shownAt));
       setTimeout(function () {
         boot.classList.add('done');
-        setTimeout(function () { boot.remove(); }, 420);
+        setTimeout(function () { boot.remove(); }, 520);
       }, wait);
     }
 

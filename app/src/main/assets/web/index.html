@@ -25,15 +25,44 @@
 </head>
 <body>
 <div class="boot" id="boot" aria-hidden="true">
-  <div class="boot-mark">
-    <span class="boot-ring"></span>
-    <svg class="boot-star" viewBox="0 0 108 108" aria-hidden="true">
-      <path d="M54 16 L59.5 48.5 L92 54 L59.5 59.5 L54 92 L48.5 59.5 L16 54 L48.5 48.5 Z"/>
+  <div class="boot-sky" id="bootSky"></div>
+  <span class="boot-shooting" aria-hidden="true"></span>
+
+  <svg class="boot-clouds" viewBox="0 0 420 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g class="cloud cloud-a">
+      <path d="M34 96 q18 -26 48 -18 q10 -24 36 -20 q22 -2 28 18 q22 0 24 18 q2 18 -20 22 q-20 6 -36 -2 q-22 12 -46 4 q-22 4 -34 -6 q-12 -8 0 -16z"/>
+      <path d="M250 330 q16 -22 42 -16 q10 -22 32 -16 q20 0 24 18 q20 2 20 18 q0 16 -18 18 q-18 4 -32 -2 q-20 10 -40 2 q-20 4 -30 -6 q-10 -10 2 -16z"/>
+    </g>
+    <g class="cloud cloud-b">
+      <path d="M300 70 q14 -20 38 -14 q8 -18 28 -14 q18 0 20 16 q18 2 18 16 q0 14 -16 16 q-16 4 -28 -2 q-18 8 -34 2 q-16 2 -26 -6 q-8 -8 0 -14z"/>
+      <path d="M20 300 q14 -20 36 -14 q8 -18 28 -14 q18 0 20 16 q18 2 18 16 q0 14 -16 16 q-16 4 -28 -2 q-18 8 -34 2 q-16 2 -24 -6 q-8 -8 0 -14z"/>
+    </g>
+  </svg>
+
+  <div class="boot-center">
+    <svg class="boot-beidou" viewBox="0 0 120 120" aria-hidden="true">
+      <g class="bb-lines">
+        <path d="M20 98 L38 80 L53 64 L69 53" />
+        <path d="M69 53 L94 60 L91 85 L64 78 Z" />
+      </g>
+      <g class="bb-stars">
+        <circle cx="38" cy="80" r="3.4" />
+        <circle cx="53" cy="64" r="3.7" />
+        <circle cx="69" cy="53" r="3.2" />
+        <circle cx="94" cy="60" r="3.5" />
+        <circle cx="91" cy="85" r="3.4" />
+        <circle cx="64" cy="78" r="3.3" />
+      </g>
+      <circle class="bb-glow" cx="20" cy="98" r="12" />
+      <circle class="bb-alkaid" cx="20" cy="98" r="6.8" />
+      <circle class="bb-core" cx="20" cy="98" r="2.6" />
     </svg>
+    <div class="boot-title">神羽 · 瑶光</div>
+    <div class="boot-sub">北斗七星 · 摇光</div>
+    <div class="boot-progress"><i></i></div>
   </div>
-  <div class="boot-title">瑶光</div>
-  <div class="boot-sub">神羽系列</div>
 </div>
+
 <div class="app">
 
   <header class="topbar">
@@ -469,10 +498,9 @@
 
     <label class="field" id="effortField">
       <span class="field-label">思考强度</span>
-      <div class="chips" id="effortChips">
-        <button class="chip" data-effort="low">低</button>
-        <button class="chip" data-effort="high">高</button>
-        <button class="chip" data-effort="max">最高</button>
+      <div class="effort-slider" id="effortSlider">
+        <input type="range" id="effortRange" min="0" max="2" step="1" value="2" aria-label="思考强度">
+        <div class="effort-labels" id="effortLabels"></div>
       </div>
     </label>
     </div>
@@ -700,7 +728,7 @@
         <circle class="beidou-core" cx="18" cy="88" r="2.4" />
       </svg>
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v2.5.0</div>
+      <div class="about-version" id="aboutVersion">v2.5.1</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
 
       <div class="about-author-card">
