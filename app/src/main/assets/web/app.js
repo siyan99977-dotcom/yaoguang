@@ -3146,8 +3146,8 @@
     updateSendButton();
     showToast('正在上传 ' + pending.length + ' 个文件…');
     try {
-      for (var i = 0; i < pending.length; i++) {
-        var file = pending[i];
+      // 多线程并行上传：每个文件走各自的原生线程，不再串行等待
+      await Promise.all(pending.map(async function (file) {
         if (file.uri) {
           file.fileId = await uploadFileUriNative(file);
         } else if (file.base64) {
@@ -3157,7 +3157,7 @@
         }
         file.base64 = '';
         renderAttachments();
-      }
+      }));
       return true;
     } catch (e) {
       showError('文件上传失败：' + ((e && e.message) || '未知错误'));
@@ -5659,7 +5659,8 @@
     { key: 'files', name: '所有文件访问', desc: '浏览整个存储、导入聊天记录和备份；不授权只能访问工作区' },
     { key: 'camera', name: '相机', desc: '拍照发送、AI 请求拍照时使用' },
     { key: 'microphone', name: '麦克风', desc: '语音输入，把说的话转成文字' },
-    { key: 'location', name: '定位', desc: '获取当前位置，供 AI 或自己使用' }
+    { key: 'location', name: '定位', desc: '获取当前位置，供 AI 或自己使用' },
+    { key: 'notifications', name: '通知', desc: '后台生成回复时显示前台服务通知（不授权也能后台运行）' }
   ];
 
   function showOnboardStep(step) {
@@ -6940,7 +6941,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.4.2';
+  var APP_VERSION = '2.5.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

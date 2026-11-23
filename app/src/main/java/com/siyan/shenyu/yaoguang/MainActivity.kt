@@ -88,6 +88,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var root: FrameLayout
     private var pageReady = false
+    private var keepAliveCount = 0
+
+    @Synchronized
+    private fun acquireKeepAlive() {
+        keepAliveCount++
+        if (keepAliveCount == 1) KeepAliveService.start(this)
+    }
+
+    @Synchronized
+    private fun releaseKeepAlive() {
+        if (keepAliveCount > 0) keepAliveCount--
+        if (keepAliveCount == 0) KeepAliveService.stop(this)
+    }
     private var insetTop = 0
     private var insetBottom = 0
     private var streamCall: Call? = null
@@ -400,6 +413,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::webView.isInitialized) {
+            runCatching { webView.resumeTimers() }
+        }
         callJs("window.__onAppResume && window.__onAppResume()")
     }
 
@@ -408,6 +424,8 @@ class MainActivity : ComponentActivity() {
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null
+        keepAliveCount = 0
+        KeepAliveService.stop(this)
         tts?.stop()
         tts?.shutdown()
         tts = null
@@ -444,6 +462,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun streamChat(payload: String) {
             streamCall?.cancel()
+            acquireKeepAlive()
             val json = JSONObject(payload)
             val url = json.getString("url")
             val auth = json.optString("auth")
@@ -499,6 +518,7 @@ class MainActivity : ComponentActivity() {
                     postStreamError(if (call.isCanceled()) "aborted" else (e.message ?: "网络错误"))
                 } finally {
                     if (streamCall === call) streamCall = null
+                    releaseKeepAlive()
                 }
             }.start()
         }
@@ -950,6 +970,12 @@ class MainActivity : ComponentActivity() {
                 .put("location", granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION))
                 .put("photos", photos)
                 .put("files", files)
+                .put(
+                    "notifications",
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                        granted(Manifest.permission.POST_NOTIFICATIONS)
+                    else true
+                )
             return payload.toString()
         }
 
@@ -974,6 +1000,11 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         )
                     )
+                    "notifications" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            onboardingPermissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                        }
+                    }
                 }
             }
         }
@@ -1315,6 +1346,7 @@ class MainActivity : ComponentActivity() {
         /** 直接以流式 multipart 上传本机 Uri（文档不经过 base64，避免大字符串） */
         @JavascriptInterface
         fun uploadFileUri(payload: String) {
+            acquireKeepAlive()
             val json = JSONObject(payload)
             val callbackId = json.getString("callbackId")
             val url = json.getString("url")
@@ -1358,6 +1390,8 @@ class MainActivity : ComponentActivity() {
                     }
                 } catch (e: Exception) {
                     postFileError(callbackId, e.message ?: "上传失败")
+                } finally {
+                    releaseKeepAlive()
                 }
             }.start()
         }
@@ -1365,6 +1399,7 @@ class MainActivity : ComponentActivity() {
         /** 上传文件到 DeepSeek Files API，返回 file_id */
         @JavascriptInterface
         fun uploadFile(payload: String) {
+            acquireKeepAlive()
             val json = JSONObject(payload)
             val callbackId = json.getString("callbackId")
             val url = json.getString("url")
@@ -1400,6 +1435,8 @@ class MainActivity : ComponentActivity() {
                     }
                 } catch (e: Exception) {
                     postFileError(callbackId, e.message ?: "上传失败")
+                } finally {
+                    releaseKeepAlive()
                 }
             }.start()
         }
@@ -1674,6 +1711,12 @@ class MainActivity : ComponentActivity() {
             .put("location", granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION))
             .put("photos", photos)
             .put("files", files)
+            .put(
+                "notifications",
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                    granted(Manifest.permission.POST_NOTIFICATIONS)
+                else true
+            )
             .toString()
     }
 
