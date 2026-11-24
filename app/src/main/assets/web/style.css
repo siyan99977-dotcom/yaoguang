@@ -3939,3 +3939,96 @@ html[data-mode="simple"] .picker-backdrop {
 html[data-mode="simple"] .boot-mark {
   animation: none !important;
 }
+
+
+/* ---------- 引用回复 ---------- */
+
+.quote-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 8px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  background: var(--ghost-fill);
+}
+
+.quote-main { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; }
+
+.quote-label {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+.quote-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-close {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.bubble-quote {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--brand);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, .12);
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 84px;
+  overflow: hidden;
+}
+
+/* 流式输出时的纯文本占位，减少每帧 Markdown 重排 */
+.stream-plain {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.75;
+}
+
+/* ---------- 打印 / 导出 PDF 版式 ---------- */
+
+@media print {
+  .topbar, .composer, .drawer, .drawer-backdrop, .backdrop, .sheet, .picker,
+  .picker-backdrop, .page, .boot, .scroll-bottom, .chat-search-bar,
+  .error-bar, .camera-overlay, .lock-overlay, .onboard, .glass-sheen {
+    display: none !important;
+  }
+
+  html, body, .app, .content, .messages {
+    background: #fff !important;
+    color: #111 !important;
+    overflow: visible !important;
+    height: auto !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+  }
+
+  .messages { gap: 10px; }
+  .msg { page-break-inside: avoid; break-inside: avoid; margin: 0 0 10px; }
+  .bubble { background: #f3f4f6 !important; color: #111 !important; }
+  .assistant-text { color: #111 !important; }
+  .markdown pre { background: #f5f5f5 !important; color: #111 !important; }
+}

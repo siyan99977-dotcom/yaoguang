@@ -194,6 +194,13 @@
     </div>
     <div class="input-card" id="inputCard">
       <div class="glass-sheen" aria-hidden="true"></div>
+      <div class="quote-bar" id="quoteBar" hidden>
+        <div class="quote-main">
+          <span class="quote-label">引用</span>
+          <span class="quote-text" id="quoteText"></span>
+        </div>
+        <button class="quote-close" id="quoteClose" type="button" aria-label="取消引用">×</button>
+      </div>
       <div class="attachments" id="attachments" hidden></div>
       <textarea id="input" rows="1" placeholder="给瑶光发送消息" enterkeyhint="send"></textarea>
       <div class="function-row">
@@ -419,6 +426,7 @@
     <label class="field">
       <span class="field-label">显示模式</span>
       <div class="chips" id="displayModeChips">
+        <button class="chip" data-display-mode="normal">标准模式</button>
         <button class="chip" data-display-mode="performance">性能模式</button>
         <button class="chip" data-display-mode="simple">简洁模式</button>
       </div>
@@ -652,6 +660,10 @@
       <span>导出全部对话（备份文件）</span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
+    <button class="about-entry" id="exportPdfBtn">
+      <span>导出当前对话为 PDF</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
     <button class="about-entry" id="importBackupBtn">
       <span>导入备份文件</span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -744,7 +756,7 @@
         <circle class="beidou-core" cx="18" cy="88" r="2.4" />
       </svg>
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v2.6.1</div>
+      <div class="about-version" id="aboutVersion">v2.7.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
 
       <div class="about-author-card">

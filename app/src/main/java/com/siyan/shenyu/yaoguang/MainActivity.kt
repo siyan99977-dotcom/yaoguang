@@ -18,6 +18,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.print.PrintManager
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -90,6 +91,8 @@ class MainActivity : ComponentActivity() {
     private var pageReady = false
     private var keepAliveCount = 0
     private var isForeground = false
+    private var pendingShareJson: String? = null
+    private var shareRequested = false
 
     @Synchronized
     private fun acquireKeepAlive() {
@@ -296,6 +299,7 @@ class MainActivity : ComponentActivity() {
 
         AppIcon.apply(this)
         AppIcon.scheduleNext(this)
+        handleShareIntent(intent)
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
 
         // 启动画面一直留到网页首帧就绪，避免中间出现空白
@@ -362,6 +366,10 @@ class MainActivity : ComponentActivity() {
                     view.post {
                         pageReady = true
                         callJs("window.__onInsets && window.__onInsets($insetTop, $insetBottom)")
+                        pendingShareJson?.let { json ->
+                            pendingShareJson = null
+                            callJs("window.__onSharedContent && window.__onSharedContent(" + JSONObject.quote(json) + ")")
+                        }
                     }
                 }
             }
@@ -410,6 +418,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
     }
 
     override fun onResume() {
@@ -1496,6 +1510,26 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun exportPdf() {
+            runOnUiThread {
+                try {
+                    val manager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+                    manager.print(
+                        "神羽·瑶光对话",
+                        webView.createPrintDocumentAdapter("神羽·瑶光对话"),
+                        null
+                    )
+                    callJs("window.__onPdfStarted && window.__onPdfStarted()")
+                } catch (e: Exception) {
+                    callJs(
+                        "window.__onPdfError && window.__onPdfError(" +
+                            JSONObject.quote(e.message ?: "导出 PDF 失败") + ")"
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun setDark(dark: Boolean) {
             runOnUiThread {
                 applyWindowChrome(dark)
@@ -1688,6 +1722,40 @@ class MainActivity : ComponentActivity() {
         val digest = MessageDigest.getInstance("SHA-256")
         return digest.digest(("yaoguang-lock|$pin").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        shareRequested = true
+        Thread {
+            try {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                val uris = mutableListOf<Uri>()
+                if (action == Intent.ACTION_SEND) {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.add(it) }
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.forEach { uris.add(it) }
+                }
+                val images = JSONArray()
+                uris.forEach { uri ->
+                    runCatching { readImageAsDataUrl(uri) }.getOrNull()?.let { images.put(it) }
+                }
+                val payload = JSONObject().put("text", text).put("images", images)
+                runOnUiThread {
+                    if (::webView.isInitialized && pageReady) {
+                        callJs("window.__onSharedContent && window.__onSharedContent(" + JSONObject.quote(payload.toString()) + ")")
+                    } else {
+                        pendingShareJson = payload.toString()
+                    }
+                }
+            } catch (_: Exception) {
+                // 分享内容解析失败时静默忽略
+            }
+        }.start()
     }
 
     private fun detectSu(): String? {

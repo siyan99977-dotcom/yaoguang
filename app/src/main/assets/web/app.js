@@ -23,7 +23,7 @@
     customFontUrl: '',
     fontSize: 'standard',
     accent: 'blue',
-    displayMode: 'performance',
+    displayMode: 'normal',
     language: 'zh-CN',
     disguise: 'normal',
     memoryEnabled: true,
@@ -70,6 +70,7 @@
     backgroundedAt: 0,
     permissionStatus: {},
     chatSearch: null,
+    quote: null,
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -258,6 +259,10 @@
     fontChips: $('fontChips'),
     fontSizeChips: $('fontSizeChips'),
     displayModeChips: $('displayModeChips'),
+    quoteBar: $('quoteBar'),
+    quoteText: $('quoteText'),
+    quoteClose: $('quoteClose'),
+    exportPdfBtn: $('exportPdfBtn'),
     languageChips: $('languageChips'),
     accentChips: $('accentChips'),
     micBtn: $('micBtn'),
@@ -767,7 +772,8 @@
   }
 
   function applyDisplayMode() {
-    document.documentElement.dataset.mode = state.settings.displayMode === 'simple' ? 'simple' : 'performance';
+    var mode = state.settings.displayMode || 'normal';
+    document.documentElement.dataset.mode = mode === 'simple' ? 'simple' : 'normal';
   }
 
   function applyAccent() {
@@ -1748,6 +1754,7 @@
     }
 
     add('复制', 'copy');
+    add('引用', 'quote');
     if (message.role === 'user') {
       add('编辑', 'edit');
     } else {
@@ -1797,6 +1804,13 @@
         gallery.appendChild(img);
       });
       bubble.appendChild(gallery);
+    }
+
+    if (message.quote) {
+      var quoteEl = document.createElement('div');
+      quoteEl.className = 'bubble-quote';
+      quoteEl.textContent = message.quote.content;
+      bubble.appendChild(quoteEl);
     }
 
     if (message.content) {
@@ -2009,8 +2023,20 @@
     h.thinkingTitle.textContent = thinkingTitleFor(h);
 
     if (h.content) {
-      h.contentEl.innerHTML = '';
-      h.contentEl.appendChild(renderMarkdown(h.content));
+      if (h.streaming) {
+        // 流式期间用纯文本追加，避免每帧重排整段 Markdown
+        if (!h.streamPlain) {
+          h.contentEl.innerHTML = '';
+          h.streamPlain = document.createElement('div');
+          h.streamPlain.className = 'stream-plain';
+          h.contentEl.appendChild(h.streamPlain);
+        }
+        h.streamPlain.textContent = h.content;
+      } else {
+        h.streamPlain = null;
+        h.contentEl.innerHTML = '';
+        h.contentEl.appendChild(renderMarkdown(h.content));
+      }
       h.dots.hidden = true;
     } else if (!h.streaming) {
       h.contentEl.textContent = '';
@@ -2462,6 +2488,87 @@
 
     updateSendButton();
   }
+
+  /* ---------------- 引用回复 ---------------- */
+
+  function renderQuoteBar() {
+    if (!els.quoteBar) return;
+    if (!state.quote) {
+      els.quoteBar.hidden = true;
+      return;
+    }
+    els.quoteBar.hidden = false;
+    if (els.quoteText) els.quoteText.textContent = state.quote.content;
+  }
+
+  function quoteMessage(index) {
+    var session = currentSession();
+    var message = session && session.messages[index];
+    if (!message) return;
+    var content = String(message.content || '').replace(/\s+/g, ' ').trim();
+    if (!content) { showError('这条消息没有可引用的文字'); return; }
+    state.quote = {
+      role: message.role === 'user' ? 'user' : 'assistant',
+      content: content.slice(0, 400)
+    };
+    renderQuoteBar();
+    if (els.input) els.input.focus();
+    showToast('已引用这条消息');
+  }
+
+  function clearQuote() {
+    state.quote = null;
+    renderQuoteBar();
+  }
+
+  window.__onSharedContent = function (jsonText) {
+    var data = {};
+    try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
+    var text = typeof data.text === 'string' ? data.text : '';
+    var images = Array.isArray(data.images) ? data.images : [];
+    if (text) {
+      var existing = els.input.value || '';
+      els.input.value = existing ? (existing + '\n' + text) : text;
+      autosize();
+    }
+    images.forEach(function (dataUrl) {
+      if (dataUrl) state.pendingImages.push({ dataUrl: dataUrl, name: '分享图片' });
+    });
+    if (images.length) {
+      renderAttachments();
+      updateSendButton();
+    }
+    if (text || images.length) {
+      closeDrawer();
+      showToast(text && images.length ? '已接收分享的文字和图片' : (images.length ? '已接收分享的图片' : '已接收分享的文字'));
+    }
+  };
+
+  /* ---------------- 导出 PDF ---------------- */
+
+  function exportCurrentPdf() {
+    if (!(window.Android && window.Android.exportPdf)) {
+      showError('当前环境不支持导出 PDF');
+      return;
+    }
+    if (!currentSession() || !currentSession().messages.length) {
+      showError('当前对话还没有内容');
+      return;
+    }
+    try {
+      window.Android.exportPdf();
+    } catch (e) {
+      showError('导出 PDF 失败');
+    }
+  }
+
+  window.__onPdfStarted = function () {
+    showToast('已打开系统打印，选择「另存为 PDF」即可');
+  };
+
+  window.__onPdfError = function (message) {
+    showError(message || '导出 PDF 失败');
+  };
 
   function openImagePreview(src) {
     var mask = document.createElement('div');
@@ -4141,8 +4248,12 @@
       if (m.role === 'user') {
         var images = m.images || [];
         var files = m.files || [];
+        var quotePrefix = '';
+        if (m.quote && m.quote.content) {
+          quotePrefix = '【引用' + (m.quote.role === 'user' ? '用户' : '助手') + '的消息】\n' + m.quote.content + '\n\n【我的消息】\n';
+        }
         if (images.length || files.length) {
-          var parts = [{ type: 'text', text: m.content || '请查看我上传的内容' }];
+          var parts = [{ type: 'text', text: quotePrefix + (m.content || '请查看我上传的内容') }];
           images.forEach(function (src) {
             parts.push({ type: 'image_url', image_url: { url: src } });
           });
@@ -4151,7 +4262,7 @@
           });
           out.push({ role: 'user', content: parts });
         } else if (m.content) {
-          out.push({ role: 'user', content: m.content });
+          out.push({ role: 'user', content: quotePrefix + m.content });
         }
       } else if (m.content) {
         out.push({ role: 'assistant', content: m.content });
@@ -4457,6 +4568,7 @@
     state.pendingFiles = [];
     renderAttachments();
 
+    var quote = state.quote;
     var session = currentSession();
     if (session && !session.private && state.settings.autoCompact && shouldCompact(session)) {
       var compacted = await compactSession(session);
@@ -4481,6 +4593,9 @@
     var message = { role: 'user', content: text, ts: Date.now() };
     if (images.length) message.images = images;
     if (files.length) message.files = files;
+    if (quote) message.quote = quote;
+    state.quote = null;
+    renderQuoteBar();
     session.messages.push(message);
     session.updatedAt = Date.now();
     trimMessages(session);
@@ -4566,6 +4681,8 @@
     if (action === 'copy') {
       copyText(message.content || '');
       showToast('已复制');
+    } else if (action === 'quote') {
+      quoteMessage(index);
     } else if (action === 'speak') {
       speakMessage(index);
     } else if (action === 'delete') {
@@ -6769,6 +6886,9 @@
     });
   }
 
+  if (els.quoteClose) els.quoteClose.addEventListener('click', clearQuote);
+  if (els.exportPdfBtn) els.exportPdfBtn.addEventListener('click', exportCurrentPdf);
+
   if (els.cameraClose) els.cameraClose.addEventListener('click', closeCamera);
   if (els.cameraShutter) els.cameraShutter.addEventListener('click', capturePhoto);
   if (els.cameraSystem) els.cameraSystem.addEventListener('click', function () {
@@ -7069,7 +7189,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.6.1';
+  var APP_VERSION = '2.7.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
