@@ -2024,14 +2024,21 @@
 
     if (h.content) {
       if (h.streaming) {
-        // 流式期间用纯文本追加，避免每帧重排整段 Markdown
+        // 流式期间用纯文本增量追加，避免每帧重排整段 Markdown
         if (!h.streamPlain) {
           h.contentEl.innerHTML = '';
           h.streamPlain = document.createElement('div');
           h.streamPlain.className = 'stream-plain';
           h.contentEl.appendChild(h.streamPlain);
+          h.lastStreamText = '';
         }
-        h.streamPlain.textContent = h.content;
+        var prev = h.lastStreamText || '';
+        if (h.content.indexOf(prev) === 0) {
+          h.streamPlain.appendChild(document.createTextNode(h.content.slice(prev.length)));
+        } else {
+          h.streamPlain.textContent = h.content;
+        }
+        h.lastStreamText = h.content;
       } else {
         h.streamPlain = null;
         h.contentEl.innerHTML = '';
@@ -2052,7 +2059,7 @@
   function scheduleFlush() {
     if (flushQueued) return;
     flushQueued = true;
-    var wait = Math.max(0, 70 - (performance.now() - lastPaintAt));
+    var wait = Math.max(0, 110 - (performance.now() - lastPaintAt));
     setTimeout(function () {
       flushQueued = false;
       if (state.active) {
@@ -3829,6 +3836,53 @@
     els.drawer.classList.remove('open');
   }
 
+  /* ---------------- 手势健壮性：系统边缘返回手势会把事件截走，必须有兜底 ---------------- */
+
+  var gestureResetters = [];
+  var lastGestureActivity = 0;
+  var gestureActive = 0;
+
+  function markGestureActivity() {
+    lastGestureActivity = Date.now();
+  }
+
+  function resetAllGestures() {
+    try {
+      gestureResetters.forEach(function (fn) { fn(); });
+    } catch (e) { /* ignore */ }
+    gestureActive = 0;
+    // 强制清掉可能卡住的位移/拖拽状态
+    Array.prototype.forEach.call(document.querySelectorAll('.page.dragging, .drawer.dragging'), function (el) {
+      el.classList.remove('dragging');
+      el.style.transform = '';
+    });
+    var backdrop = document.getElementById('drawerBackdrop');
+    if (backdrop) backdrop.classList.remove('dragging');
+    var drawer = document.getElementById('drawer');
+    if (drawer) drawer.style.transform = '';
+    document.documentElement.classList.remove('drawer-dragging');
+    document.documentElement.classList.remove('gesture-dragging');
+    if (document.querySelector('.drawer.open') === null && backdrop) {
+      backdrop.classList.remove('open');
+      backdrop.style.opacity = '';
+    }
+  }
+
+  // 每 800ms 检查一次：有手势标记但 1.2s 没有任何触摸活动，判定为被系统截断，强制复位
+  setInterval(function () {
+    if (gestureActive > 0 && Date.now() - lastGestureActivity > 2500) {
+      resetAllGestures();
+    }
+  }, 800);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') resetAllGestures();
+  });
+  window.addEventListener('blur', function () {
+    lastGestureActivity = 0;
+    resetAllGestures();
+  });
+
   function setupDrawerGesture() {
     var drawer = els.drawer;
     var backdrop = els.drawerBackdrop;
@@ -3871,7 +3925,10 @@
     }
 
     function begin(m, x, y) {
+      markGestureActivity();
+      if (!tracking) gestureActive++;
       document.documentElement.classList.add('drawer-dragging');
+      document.documentElement.classList.add('gesture-dragging');
       tracking = true;
       mode = m;
       startX = x;
@@ -3894,7 +3951,10 @@
       backdrop.classList.remove('dragging');
       drawer.style.transform = '';
       backdrop.style.opacity = '';
+      if (tracking) gestureActive = Math.max(0, gestureActive - 1);
+      tracking = false;
     }
+    gestureResetters.push(reset);
 
     function settle() {
       if (!tracking) return;
@@ -3920,6 +3980,7 @@
 
       drawer.style.transform = '';
       backdrop.style.opacity = '';
+      if (tracking) gestureActive = Math.max(0, gestureActive - 1);
       tracking = false;
       mode = null;
       horizontal = false;
@@ -3931,11 +3992,14 @@
       if (event.touches.length !== 1 || pagesOpen()) return;
       var x = event.touches[0].clientX;
       if (drawer.classList.contains('open')) return;
-      if (x <= 32) begin('open', x, event.touches[0].clientY);
+      // 避开系统返回手势的边缘 28px；从左侧 28px~22% 区域起手拉抽屉
+      var edgeLimit = Math.min(120, window.innerWidth * 0.22);
+      if (x > 28 && x <= edgeLimit) begin('open', x, event.touches[0].clientY);
     }, { passive: true });
 
     document.addEventListener('touchmove', function (event) {
       if (!tracking) return;
+      markGestureActivity();
       var touch = event.touches[0];
       var dx = touch.clientX - startX;
       var dy = touch.clientY - startY;
@@ -3974,13 +4038,15 @@
         return;
       }
       var touch = event.touches[0];
-      if (touch.clientX <= 32) return; // 左边缘交给上面那套
+      if (touch.clientX <= 28 || touch.clientX >= window.innerWidth - 28) return; // 避开系统返回手势区
+      markGestureActivity();
       width = drawer.getBoundingClientRect().width || 320;
       swipe = { x: touch.clientX, y: touch.clientY, time: Date.now(), active: true, horizontal: false };
     }
 
     function swipeMove(event) {
       if (!swipe || !swipe.active) return;
+      markGestureActivity();
       var touch = event.touches[0];
       var dx = touch.clientX - swipe.x;
       var dy = touch.clientY - swipe.y;
@@ -4007,6 +4073,7 @@
 
     function swipeEnd(event) {
       if (!swipe || !swipe.active) { swipe = null; return; }
+      markGestureActivity();
       var touch = event.changedTouches[0];
       var dx = touch.clientX - swipe.x;
       var dy = Math.abs(touch.clientY - swipe.y);
@@ -4048,14 +4115,36 @@
   function setupPageSwipe(page, closeFn) {
     if (!page) return;
     var swipe = null;
+    var raf = 0;
+    var pendingX = 0;
+
+    function resetPage() {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      page.classList.remove('dragging');
+      page.style.transform = '';
+      if (swipe) gestureActive = Math.max(0, gestureActive - 1);
+      swipe = null;
+    }
+    gestureResetters.push(resetPage);
+
+    function paintPage() {
+      raf = 0;
+      if (!page.classList.contains('dragging')) return;
+      page.style.transform = 'translate3d(' + pendingX + 'px,0,0)';
+    }
 
     page.addEventListener('touchstart', function (event) {
       if (event.touches.length !== 1) { swipe = null; return; }
-      swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, active: true };
+      var x = event.touches[0].clientX;
+      if (x < 28 || x > window.innerWidth - 28) { swipe = null; return; }
+      markGestureActivity();
+      gestureActive++;
+      swipe = { x: x, y: event.touches[0].clientY, active: true };
     }, { passive: true });
 
     page.addEventListener('touchmove', function (event) {
       if (!swipe || !swipe.active) return;
+      markGestureActivity();
       var dx = event.touches[0].clientX - swipe.x;
       var dy = event.touches[0].clientY - swipe.y;
 
@@ -4064,31 +4153,34 @@
       if (dx <= 0) return;
 
       event.preventDefault();
-      page.classList.add('dragging');
-      page.style.transform = 'translateX(' + dx + 'px)';
+      if (!page.classList.contains('dragging')) {
+        page.classList.add('dragging');
+        document.documentElement.classList.add('gesture-dragging');
+      }
+      pendingX = Math.max(0, dx);
+      if (!raf) raf = requestAnimationFrame(paintPage);
     }, { passive: false });
 
     function end(event) {
       if (!swipe || !swipe.active) { swipe = null; return; }
+      markGestureActivity();
       var dx = event.changedTouches[0].clientX - swipe.x;
       var dy = Math.abs(event.changedTouches[0].clientY - swipe.y);
-      swipe = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
       page.classList.remove('dragging');
+      document.documentElement.classList.remove('gesture-dragging');
+      page.style.transform = '';
+      gestureActive = Math.max(0, gestureActive - 1);
+      swipe = null;
 
-      if (dx > 80 && dy < 120) {
-        closeFn();
-        requestAnimationFrame(function () { page.style.transform = ''; });
-      } else {
-        page.style.transform = '';
-      }
+      if (dx > 80 && dy < 120) closeFn();
     }
 
     page.addEventListener('touchend', end);
-    page.addEventListener('touchcancel', function () {
-      page.classList.remove('dragging');
-      page.style.transform = '';
-      swipe = null;
-    });
+    page.addEventListener('touchcancel', resetPage);
+    window.addEventListener('touchend', function (event) {
+      if (swipe) end(event);
+    }, { passive: true });
   }
 
   function openSession(id) {
@@ -4338,6 +4430,7 @@
     setSendingUI(true);
 
     state.autoScroll = true;
+    document.documentElement.classList.add('streaming');
     renderCurrent();
     var handle = createAssistantNode(null, null);
     handle.streaming = true;
@@ -4534,6 +4627,7 @@
       state.sending = false;
       state.controller = null;
       state.active = null;
+      document.documentElement.classList.remove('streaming');
       setSendingUI(false);
       renderCurrent();
       updateContextBar();
@@ -7189,7 +7283,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.7.0';
+  var APP_VERSION = '2.7.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
