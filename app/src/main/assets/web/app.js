@@ -263,6 +263,11 @@
     quoteText: $('quoteText'),
     quoteClose: $('quoteClose'),
     exportPdfBtn: $('exportPdfBtn'),
+    settingsHub: $('settingsHub'),
+    settingsSearch: $('settingsSearch'),
+    balanceText: $('balanceText'),
+    balanceStatus: $('balanceStatus'),
+    balanceRefresh: $('balanceRefresh'),
     keepAliveHint: $('keepAliveHint'),
     keepAliveBtn: $('keepAliveBtn'),
     batteryOptBtn: $('batteryOptBtn'),
@@ -4805,6 +4810,7 @@
   }
 
   function openSettings() {
+    refreshBalance();
     syncSettingUI();
     if (els.settingsPage.classList.contains('open')) return;
     try {
@@ -6620,6 +6626,158 @@
     }
   }
 
+  var SETTINGS_ICONS = {
+    apiPage: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/>',
+    promptPage: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+    characterPage: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-4 3.4-6 7-6s6.4 2 7 6"/>',
+    memoryPage: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+    devicePage: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+    appearancePage: '<path d="M12 3a9 9 0 1 0 9 9c0-1.1-.9-2-2-2h-2.2a2 2 0 0 1-2-2V6.5A3.5 3.5 0 0 0 11.3 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="15.5" r="1"/>',
+    chatPage: '<path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/>',
+    privacyPage: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9.5 12.5l1.8 1.8 3.5-3.8"/>',
+    diagnose: '<path d="M4 9a13 13 0 0 1 16 0M7 12.5a8.5 8.5 0 0 1 10 0M10 16a4 4 0 0 1 4 0"/><circle cx="12" cy="19.5" r="1"/>',
+    about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    reset: '<path d="M4 4v6h6"/><path d="M5.5 15a7 7 0 1 0 1.8-7.3L4 10"/>'
+  };
+
+  function setSettingsRowStyle(row, iconKey) {
+    if (!row) return;
+    row.classList.remove('settings-entry');
+    row.classList.remove('about-entry');
+    row.classList.add('settings-row');
+    row.style.marginBottom = '0';
+    row.style.padding = '';
+    if (!row.querySelector('.settings-entry-main')) {
+      var children = row.children;
+      for (var i = 0; i < children.length; i++) {
+        if (children[i].tagName === 'SPAN' && children[i].className.indexOf('settings-row-icon') < 0) {
+          children[i].classList.add('settings-entry-main', 'settings-entry-title');
+          break;
+        }
+      }
+    }
+    if (!row.querySelector('.settings-row-icon')) {
+      var icon = document.createElement('span');
+      icon.className = 'settings-row-icon';
+      icon.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' +
+        (SETTINGS_ICONS[iconKey] || SETTINGS_ICONS.about) + '</svg>';
+      row.insertBefore(icon, row.firstChild);
+    }
+  }
+
+  function buildSettingsCards() {
+    var hub = els.settingsHub;
+    if (!hub || hub.dataset.built === '1') return;
+
+    var sections = [
+      { title: 'AI', items: ['apiPage', 'promptPage', 'characterPage', 'memoryPage'] },
+      { title: '能力', items: ['devicePage'] },
+      { title: '外观', items: ['appearancePage'] },
+      { title: '通用', items: ['chatPage', 'privacyPage', 'diagnose'] },
+      { title: '帮助与关于', items: ['about', 'reset'] }
+    ];
+
+    function findEntry(key) {
+      if (key === 'diagnose') return els.diagnoseEntry;
+      if (key === 'about') return els.aboutEntry;
+      if (key === 'reset') return els.resetSettingsBtn;
+      return document.querySelector('.settings-entry[data-subpage="' + key + '"]');
+    }
+
+    sections.forEach(function (section) {
+      var rows = [];
+      section.items.forEach(function (key) {
+        var row = findEntry(key);
+        if (!row) return;
+        setSettingsRowStyle(row, key);
+        rows.push(row);
+      });
+      if (!rows.length) return;
+
+      var wrap = document.createElement('div');
+      wrap.className = 'settings-section';
+      var title = document.createElement('div');
+      title.className = 'settings-section-title';
+      title.textContent = section.title;
+      var card = document.createElement('div');
+      card.className = 'settings-card';
+      rows.forEach(function (row) { card.appendChild(row); });
+      wrap.appendChild(title);
+      wrap.appendChild(card);
+      hub.appendChild(wrap);
+    });
+
+    hub.dataset.built = '1';
+
+    if (els.settingsSearch) {
+      els.settingsSearch.addEventListener('input', function () {
+        var query = (els.settingsSearch.value || '').trim().toLowerCase();
+        Array.prototype.forEach.call(hub.querySelectorAll('.settings-section'), function (section) {
+          var visible = 0;
+          Array.prototype.forEach.call(section.querySelectorAll('.settings-row'), function (row) {
+            var match = !query || (row.textContent || '').toLowerCase().indexOf(query) >= 0;
+            row.hidden = !match;
+            if (match) visible++;
+          });
+          section.hidden = visible === 0;
+        });
+      });
+    }
+  }
+
+  function refreshBalance() {
+    if (!els.balanceText) return;
+    var key = (state.settings.apiKey || '').trim();
+    if (!key) {
+      els.balanceText.textContent = '余额 --';
+      if (els.balanceStatus) els.balanceStatus.textContent = '本地直连 · 未配置 API Key';
+      return;
+    }
+    if (els.balanceStatus) els.balanceStatus.textContent = '本地直连 · 查询余额中…';
+    if (!(window.Android && window.Android.fetchBalance)) {
+      els.balanceText.textContent = '余额 --';
+      return;
+    }
+    try {
+      window.Android.fetchBalance(state.settings.baseUrl.trim(), key);
+    } catch (e) {
+      if (els.balanceStatus) els.balanceStatus.textContent = '本地直连 · 余额查询失败';
+    }
+  }
+
+  function formatBalanceSymbol(currency) {
+    if (currency === 'CNY') return '¥';
+    if (currency === 'USD') return '$';
+    return (currency || '') + ' ';
+  }
+
+  window.__onBalance = function (jsonText) {
+    var data = {};
+    try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
+    var infos = Array.isArray(data.balance_infos) ? data.balance_infos : [];
+    if (!infos.length) {
+      if (els.balanceText) els.balanceText.textContent = '余额 --';
+      if (els.balanceStatus) els.balanceStatus.textContent = '本地直连 · 没有余额信息';
+      return;
+    }
+    var parts = infos.map(function (item) {
+      var currency = item.currency || '';
+      var total = item.total_balance != null ? item.total_balance : '--';
+      return formatBalanceSymbol(currency) + total;
+    });
+    if (els.balanceText) els.balanceText.textContent = '余额 ' + parts.join(' / ');
+    if (els.balanceStatus) {
+      els.balanceStatus.textContent = data.is_available === false
+        ? '本地直连 · 余额不足/不可用'
+        : '本地直连 · 已连接 DeepSeek';
+    }
+  };
+
+  window.__onBalanceError = function (message) {
+    if (els.balanceText) els.balanceText.textContent = '余额 --';
+    if (els.balanceStatus) els.balanceStatus.textContent = '余额查询失败：' + (message || '未知错误');
+  };
+
   function setupSettingsHub() {
     [
       ['groupAppearance', 'appearanceBody'],
@@ -6640,6 +6798,8 @@
     Array.prototype.forEach.call(document.querySelectorAll('.settings-entry[data-subpage]'), function (btn) {
       btn.addEventListener('click', function () { openSubPage(btn.dataset.subpage); });
     });
+
+    buildSettingsCards();
 
     [
       ['appearanceBack', 'appearancePage'],
@@ -7038,6 +7198,7 @@
     });
   }
 
+  if (els.balanceRefresh) els.balanceRefresh.addEventListener('click', refreshBalance);
   if (els.keepAliveBtn) els.keepAliveBtn.addEventListener('click', tryKeepAliveNow);
   if (els.batteryOptBtn) els.batteryOptBtn.addEventListener('click', function () {
     if (window.Android && window.Android.requestBatteryExemption) {
@@ -7350,10 +7511,12 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.8.0';
+  var APP_VERSION = '2.9.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
+  buildSettingsCards();
+  refreshBalance();
   updateCharacterEntry();
   updateMemoryEntry();
   refreshShellStatus();

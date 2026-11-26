@@ -1547,6 +1547,46 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun fetchBalance(baseUrl: String, apiKey: String) {
+            Thread {
+                try {
+                    val url = baseUrl.trim().trimEnd('/') + "/user/balance"
+                    val request = Request.Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer " + apiKey.trim())
+                        .get()
+                        .build()
+                    val client = streamClient.newBuilder()
+                        .connectTimeout(15, TimeUnit.SECONDS)
+                        .readTimeout(20, TimeUnit.SECONDS)
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        val text = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            webView.post {
+                                callJs(
+                                    "window.__onBalanceError && window.__onBalanceError(" +
+                                        JSONObject.quote("HTTP " + response.code + " " + text.take(200)) + ")"
+                                )
+                            }
+                        } else {
+                            webView.post {
+                                callJs("window.__onBalance && window.__onBalance(" + JSONObject.quote(text) + ")")
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onBalanceError && window.__onBalanceError(" +
+                                JSONObject.quote(e.message ?: "余额查询失败") + ")"
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun exportPdf() {
             runOnUiThread {
                 try {
