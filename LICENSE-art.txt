@@ -1,0 +1,8 @@
+作者形象 author.jpg
+
+文件：app/src/main/assets/web/author.jpg
+作者：siyan
+说明：该图片为作者 siyan 的个人设定（私设），经作者本人同意用于「神羽·瑶光」项目展示。
+
+该图片不包含在本项目的 MIT 代码许可范围内。
+未经作者（siyan）明确许可，不得复制、修改、再分发或用于其他项目。
