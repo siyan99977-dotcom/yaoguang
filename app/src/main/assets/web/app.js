@@ -263,6 +263,9 @@
     quoteText: $('quoteText'),
     quoteClose: $('quoteClose'),
     exportPdfBtn: $('exportPdfBtn'),
+    keepAliveHint: $('keepAliveHint'),
+    keepAliveBtn: $('keepAliveBtn'),
+    batteryOptBtn: $('batteryOptBtn'),
     languageChips: $('languageChips'),
     accentChips: $('accentChips'),
     micBtn: $('micBtn'),
@@ -2059,7 +2062,9 @@
   function scheduleFlush() {
     if (flushQueued) return;
     flushQueued = true;
-    var wait = Math.max(0, 110 - (performance.now() - lastPaintAt));
+    var interval = 110;
+    if (state.active && state.active.content && state.active.content.length > 6000) interval = 170;
+    var wait = Math.max(0, interval - (performance.now() - lastPaintAt));
     setTimeout(function () {
       flushQueued = false;
       if (state.active) {
@@ -6392,6 +6397,58 @@
     showToast('应用锁已开启');
   }
 
+  function refreshKeepAliveStatus() {
+    if (!els.keepAliveHint) return;
+    var status = {};
+    try {
+      if (window.Android && window.Android.keepAliveStatus) {
+        status = JSON.parse(window.Android.keepAliveStatus() || '{}');
+      }
+    } catch (e) { status = {}; }
+
+    var parts = [];
+    parts.push(status.root ? 'Root 可用' : 'Root 不可用');
+    parts.push(status.shizuku ? 'Shizuku 已授权' : 'Shizuku 未授权');
+    parts.push(status.batteryIgnored ? '已在电池优化白名单' : '未加入电池优化白名单');
+
+    var hint = parts.join(' · ') + '。';
+    if (!status.root && !status.shizuku) {
+      hint += ' 没有提权通道时，请点「电池优化白名单」手动授权，并在系统设置里允许自启动/后台运行。';
+    } else if (!status.batteryIgnored) {
+      hint += ' 建议再点「电池优化白名单」加一层保险。';
+    }
+    els.keepAliveHint.textContent = hint;
+  }
+
+  window.__onKeepAliveStatus = function (jsonText) {
+    refreshKeepAliveStatus();
+  };
+
+  window.__onKeepAliveError = function (message) {
+    showError(message || '后台保活设置失败');
+  };
+
+  function tryKeepAliveNow() {
+    if (!(window.Android && window.Android.tryKeepAlive)) {
+      showError('当前环境不支持自动保活');
+      return;
+    }
+    showToast('正在尝试 Root / Shizuku 保活…');
+    try {
+      var result = JSON.parse(window.Android.tryKeepAlive() || '{}');
+      if (result.success) {
+        showToast('保活成功：已加入 Doze 白名单并放宽后台限制');
+      } else if (!result.attempted) {
+        showToast('没有 Root/Shizuku，请改用「电池优化白名单」手动授权');
+      } else {
+        showToast('提权通道执行失败，请改用手动授权');
+      }
+      refreshKeepAliveStatus();
+    } catch (e) {
+      showError('保活执行失败');
+    }
+  }
+
   function renderPrivacyPage() {
     var locked = hasAppLock();
     if (els.lockSwitch) els.lockSwitch.setAttribute('aria-checked', locked ? 'true' : 'false');
@@ -6401,6 +6458,7 @@
         : '未开启。开启后每次进入 App 需要输入密码。';
     }
     if (els.disguiseChips) markChips(els.disguiseChips, 'disguise', state.settings.disguise || 'normal');
+    refreshKeepAliveStatus();
   }
 
   function backupPayload() {
@@ -6980,6 +7038,15 @@
     });
   }
 
+  if (els.keepAliveBtn) els.keepAliveBtn.addEventListener('click', tryKeepAliveNow);
+  if (els.batteryOptBtn) els.batteryOptBtn.addEventListener('click', function () {
+    if (window.Android && window.Android.requestBatteryExemption) {
+      try { window.Android.requestBatteryExemption(); } catch (e) { showError('无法打开电池优化设置'); }
+    } else {
+      showError('当前环境不支持');
+    }
+  });
+
   if (els.quoteClose) els.quoteClose.addEventListener('click', clearQuote);
   if (els.exportPdfBtn) els.exportPdfBtn.addEventListener('click', exportCurrentPdf);
 
@@ -7283,7 +7350,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.7.1';
+  var APP_VERSION = '2.8.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

@@ -4054,3 +4054,23 @@ html.gesture-dragging .picker-backdrop {
   will-change: transform;
   box-shadow: none !important;
 }
+
+
+/* ---------- 性能模式：降低合成成本 ---------- */
+
+html[data-mode="performance"] .input-card {
+  backdrop-filter: blur(12px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
+}
+
+html[data-mode="performance"] .glass-sheen { display: none; }
+
+html[data-mode="performance"] .drawer,
+html[data-mode="performance"] .sheet,
+html[data-mode="performance"] .picker {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .14) !important;
+}
+
+html[data-mode="performance"] .messages { contain: layout paint; }
+
+html[data-mode="performance"] .msg { contain: content; }

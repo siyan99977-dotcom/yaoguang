@@ -13,3 +13,8 @@ tools/core_prompt.local.txt
 tools/private_prompt.local.txt
 
 dist/
+*.keystore
+*.jks
+*.env
+release/
+app/release/

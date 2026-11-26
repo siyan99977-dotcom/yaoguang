@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.print.PrintManager
@@ -176,6 +177,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val batteryOptimizationLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            callJs("window.__onKeepAliveStatus && window.__onKeepAliveStatus(" + JSONObject.quote(keepAliveStatusJson()) + ")")
+        }
+
     private val audioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startSpeechInternal()
@@ -300,6 +306,7 @@ class MainActivity : ComponentActivity() {
         AppIcon.apply(this)
         AppIcon.scheduleNext(this)
         handleShareIntent(intent)
+        Thread { runKeepAlive() }.start()
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
 
         // 启动画面一直留到网页首帧就绪，避免中间出现空白
@@ -424,6 +431,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
+        Thread { runKeepAlive() }.start()
     }
 
     override fun onResume() {
@@ -1510,6 +1518,35 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun keepAliveStatus(): String = keepAliveStatusJson()
+
+        @JavascriptInterface
+        fun tryKeepAlive(): String = runKeepAlive().toString()
+
+        @JavascriptInterface
+        fun requestBatteryExemption() {
+            runOnUiThread {
+                try {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                        callJs("window.__onKeepAliveStatus && window.__onKeepAliveStatus(" + JSONObject.quote(keepAliveStatusJson()) + ")")
+                        return@runOnUiThread
+                    }
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:" + packageName)
+                    }
+                    batteryOptimizationLauncher.launch(intent)
+                } catch (e: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                        callJs("window.__onKeepAliveError && window.__onKeepAliveError('无法打开电池优化设置')")
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun exportPdf() {
             runOnUiThread {
                 try {
@@ -1756,6 +1793,82 @@ class MainActivity : ComponentActivity() {
                 // 分享内容解析失败时静默忽略
             }
         }.start()
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun shellExec(command: String, useRoot: Boolean): Boolean {
+        return try {
+            val process = if (useRoot) {
+                val su = detectSu() ?: return false
+                ProcessBuilder(su, "-c", command).redirectErrorStream(true).start()
+            } else {
+                if (!Shizuku.pingBinder()) return false
+                if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) return false
+                Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
+            }
+            process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun runKeepAlive(): JSONObject {
+        val useRoot = detectSu() != null
+        var useShizuku = false
+        runCatching {
+            useShizuku = !useRoot && Shizuku.pingBinder() &&
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }
+
+        val attempts = mutableListOf<String>()
+        var anySuccess = false
+
+        if (useRoot || useShizuku) {
+            val commands = listOf(
+                "dumpsys deviceidle whitelist +$packageName",
+                "appops set $packageName RUN_ANY_IN_BACKGROUND allow",
+                "appops set $packageName RUN_IN_BACKGROUND allow",
+                "am set-standby-bucket $packageName active"
+            )
+            commands.forEach { command ->
+                val ok = shellExec(command, useRoot)
+                attempts.add((if (ok) "ok: " else "fail: ") + command)
+                if (ok) anySuccess = true
+            }
+        }
+
+        // 首次启动静默尝试；失败也不打扰用户，只在设置页显示状态
+        return JSONObject()
+            .put("root", useRoot)
+            .put("shizuku", useShizuku)
+            .put("attempted", useRoot || useShizuku)
+            .put("success", anySuccess)
+            .put("batteryIgnored", isIgnoringBatteryOptimizations())
+            .put("attempts", JSONArray(attempts))
+    }
+
+    private fun keepAliveStatusJson(): String {
+        val root = detectSu() != null
+        var shizuku = false
+        runCatching {
+            shizuku = Shizuku.pingBinder() &&
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }
+        return JSONObject()
+            .put("root", root)
+            .put("shizuku", shizuku)
+            .put("batteryIgnored", isIgnoringBatteryOptimizations())
+            .toString()
     }
 
     private fun detectSu(): String? {
