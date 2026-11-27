@@ -69,6 +69,7 @@
     pinMode: 'setup',
     backgroundedAt: 0,
     permissionStatus: {},
+    skyQuery: '',
     chatSearch: null,
     quote: null,
     groupSheetMode: 'manage',
@@ -199,6 +200,20 @@
     chatSearchNext: $('chatSearchNext'),
     chatSearchClose: $('chatSearchClose'),
     memoryPage: $('memoryPage'),
+    memorySkyPage: $('memorySkyPage'),
+    skyBack: $('skyBack'),
+    skyAdd: $('skyAdd'),
+    skyCanvas: $('skyCanvas'),
+    skyStage: $('skyStage'),
+    skyCount: $('skyCount'),
+    skySearch: $('skySearch'),
+    skyList: $('skyList'),
+    skyDetail: $('skyDetail'),
+    skyDetailText: $('skyDetailText'),
+    skyDetailMeta: $('skyDetailMeta'),
+    skyDetailKicker: $('skyDetailKicker'),
+    skyDetailClose: $('skyDetailClose'),
+    skyDetailDelete: $('skyDetailDelete'),
     memoryBack: $('memoryBack'),
     memoryBody: $('memoryBody'),
     memoryEntrySub: $('memoryEntrySub'),
@@ -5886,6 +5901,16 @@
     if (!body) return;
     body.innerHTML = '';
 
+    var skyEntry = document.createElement('button');
+    skyEntry.type = 'button';
+    skyEntry.className = 'mini-btn';
+    skyEntry.style.width = '100%';
+    skyEntry.style.height = '38px';
+    skyEntry.style.marginBottom = '12px';
+    skyEntry.textContent = '打开星忆星图';
+    skyEntry.addEventListener('click', openMemorySky);
+    body.appendChild(skyEntry);
+
     var switchField = document.createElement('div');
     switchField.className = 'field row-field';
     var switchMain = document.createElement('div');
@@ -6303,6 +6328,213 @@
     body.appendChild(actions);
   }
 
+  /* ---------------- 星忆：记忆星图（原创实现） ---------------- */
+
+  var skyState = {
+    raf: 0,
+    stars: [],
+    selectedId: null,
+    view: 'map',
+    query: '',
+    width: 0,
+    height: 0,
+    dpr: 1
+  };
+
+  function skyFilteredMemories() {
+    var query = (state.skyQuery || '').trim().toLowerCase();
+    if (!query) return state.memories.slice();
+    return state.memories.filter(function (item) {
+      return (item.text || '').toLowerCase().indexOf(query) >= 0;
+    });
+  }
+
+  function hashString(text) {
+    var hash = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+
+  function buildSkyStars() {
+    var list = skyFilteredMemories().slice(0, 160);
+    var width = skyState.width || 360;
+    var height = skyState.height || 480;
+    var centerX = width / 2;
+    var centerY = height * 0.46;
+    var maxRadius = Math.min(width, height) * 0.42;
+
+    skyState.stars = list.map(function (item, index) {
+      var hash = hashString(item.id || item.text || String(index));
+      var angle = (hash % 360) * Math.PI / 180 + index * 0.17;
+      var radius = maxRadius * (0.18 + ((hash >>> 8) % 100) / 100 * 0.82);
+      return {
+        memory: item,
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius * 0.92,
+        r: 1.6 + ((hash >>> 16) % 10) / 10 * 1.8,
+        phase: ((hash >>> 4) % 100) / 100 * Math.PI * 2
+      };
+    });
+  }
+
+  function resizeSkyCanvas() {
+    var canvas = els.skyCanvas;
+    if (!canvas || !els.skyStage) return;
+    var rect = els.skyStage.getBoundingClientRect();
+    var dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    skyState.width = Math.max(1, rect.width);
+    skyState.height = Math.max(1, rect.height);
+    skyState.dpr = dpr;
+    canvas.width = Math.round(skyState.width * dpr);
+    canvas.height = Math.round(skyState.height * dpr);
+    canvas.style.width = skyState.width + 'px';
+    canvas.style.height = skyState.height + 'px';
+    buildSkyStars();
+  }
+
+  function drawSky(time) {
+    var canvas = els.skyCanvas;
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    var width = skyState.width;
+    var height = skyState.height;
+    ctx.setTransform(skyState.dpr, 0, 0, skyState.dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    // 背景星尘
+    for (var i = 0; i < 60; i++) {
+      var hx = (i * 137.5) % width;
+      var hy = (i * 89.3) % height;
+      var alpha = 0.12 + Math.sin(time / 1600 + i) * 0.08;
+      ctx.fillStyle = 'rgba(180, 200, 255,' + alpha.toFixed(3) + ')';
+      ctx.fillRect(hx, hy, 1, 1);
+    }
+
+    // 记忆之间的连线
+    ctx.strokeStyle = 'rgba(130, 165, 255, .18)';
+    ctx.lineWidth = 1;
+    for (var j = 0; j < skyState.stars.length - 1; j++) {
+      var a = skyState.stars[j];
+      var b = skyState.stars[j + 1];
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    // 星星
+    skyState.stars.forEach(function (star) {
+      var twinkle = 0.65 + Math.sin(time / 900 + star.phase) * 0.35;
+      var selected = star.memory.id === skyState.selectedId;
+      var radius = selected ? star.r * 2.2 : star.r;
+      var gradient = ctx.createRadialGradient(star.x, star.y, 0, star.x, star.y, radius * 5);
+      gradient.addColorStop(0, selected ? 'rgba(255, 226, 160, .95)' : 'rgba(190, 215, 255, .9)');
+      gradient.addColorStop(0.35, selected ? 'rgba(255, 210, 120, .35)' : 'rgba(150, 190, 255, .25)');
+      gradient.addColorStop(1, 'rgba(100, 150, 255, 0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, radius * 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = selected ? '#fff2c8' : 'rgba(235, 244, 255,' + twinkle.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    if (els.memorySkyPage && els.memorySkyPage.classList.contains('open')) {
+      skyState.raf = requestAnimationFrame(drawSky);
+    } else {
+      skyState.raf = 0;
+    }
+  }
+
+  function startMemorySky() {
+    resizeSkyCanvas();
+    if (els.skyCount) els.skyCount.textContent = String(skyFilteredMemories().length);
+    if (els.skySearch) els.skySearch.value = state.skyQuery || '';
+    skyState.view = 'map';
+    if (els.skyList) els.skyList.hidden = true;
+    if (els.skyDetail) els.skyDetail.hidden = true;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sky-view]'), function (btn) {
+      btn.classList.toggle('active', btn.dataset.skyView === 'map');
+    });
+    if (skyState.raf) cancelAnimationFrame(skyState.raf);
+    skyState.raf = requestAnimationFrame(drawSky);
+    renderSkyList();
+  }
+
+  function stopMemorySky() {
+    if (skyState.raf) cancelAnimationFrame(skyState.raf);
+    skyState.raf = 0;
+  }
+
+  function renderSkyList() {
+    var list = els.skyList;
+    if (!list) return;
+    list.innerHTML = '';
+    var memories = skyFilteredMemories();
+    if (!memories.length) {
+      var empty = document.createElement('div');
+      empty.className = 'sky-empty';
+      empty.textContent = '这片星域还很安静。去记忆库添加一条，或让 AI 在对话里记录。';
+      list.appendChild(empty);
+      return;
+    }
+    memories.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'sky-item';
+      var text = document.createElement('div');
+      text.className = 'sky-item-text';
+      text.textContent = item.text;
+      var meta = document.createElement('div');
+      meta.className = 'sky-item-meta';
+      meta.textContent = (item.source === 'ai' ? 'AI 记录' : '手动添加') + ' · ' + relativeTime(item.createdAt);
+      row.appendChild(text);
+      row.appendChild(meta);
+      row.addEventListener('click', function () { showSkyDetail(item); });
+      list.appendChild(row);
+    });
+  }
+
+  function showSkyDetail(memory) {
+    if (!memory || !els.skyDetail) return;
+    skyState.selectedId = memory.id;
+    els.skyDetail.hidden = false;
+    if (els.skyDetailText) els.skyDetailText.textContent = memory.text;
+    if (els.skyDetailMeta) {
+      els.skyDetailMeta.textContent = (memory.source === 'ai' ? 'AI 记录' : '手动添加') + ' · ' + relativeTime(memory.createdAt);
+    }
+    if (els.skyDetailKicker) els.skyDetailKicker.textContent = '记忆 · ' + (memory.source === 'ai' ? 'AI' : '手动');
+  }
+
+  function hideSkyDetail() {
+    if (els.skyDetail) els.skyDetail.hidden = true;
+    skyState.selectedId = null;
+  }
+
+  function deleteSelectedSkyMemory() {
+    if (!skyState.selectedId) return;
+    state.memories = state.memories.filter(function (item) { return item.id !== skyState.selectedId; });
+    persistMemories();
+    updateMemoryEntry();
+    hideSkyDetail();
+    startMemorySky();
+    showToast('已删除这条记忆');
+  }
+
+  function openMemorySky() {
+    if (!state.memories.length) {
+      showToast('记忆库还是空的，先添加一条记忆');
+    }
+    openSubPage('memorySkyPage');
+    setTimeout(startMemorySky, 60);
+  }
+
   /* ---------------- 隐私 / 应用锁 / 备份 / 伪装 ---------------- */
 
   function lockDotsHtml() {
@@ -6609,6 +6841,7 @@
     if (pageId === 'devicePage') { refreshShellStatus(); renderDevicePage(); }
     if (pageId === 'privacyPage') renderPrivacyPage();
     if (pageId === 'memoryPage') renderMemoryPage();
+    if (pageId === 'memorySkyPage') setTimeout(startMemorySky, 60);
   }
 
   function closeSubPageTop() {
@@ -6809,7 +7042,8 @@
       ['characterBack', 'characterPage'],
       ['deviceBack', 'devicePage'],
       ['privacyBack', 'privacyPage'],
-      ['memoryBack', 'memoryPage']
+      ['memoryBack', 'memoryPage'],
+      ['skyBack', 'memorySkyPage']
     ].forEach(function (pair) {
       var back = document.getElementById(pair[0]);
       var page = document.getElementById(pair[1]);
@@ -7199,6 +7433,54 @@
   }
 
   if (els.balanceRefresh) els.balanceRefresh.addEventListener('click', refreshBalance);
+  if (els.skyBack) els.skyBack.addEventListener('click', function () {
+    closeSubPage(els.memorySkyPage);
+    stopMemorySky();
+  });
+  if (els.skyAdd) els.skyAdd.addEventListener('click', function () {
+    closeSubPage(els.memorySkyPage);
+    stopMemorySky();
+    openSubPage('memoryPage');
+    setTimeout(function () {
+      var input = document.querySelector('#memoryPage .memory-add input');
+      if (input) input.focus();
+    }, 260);
+  });
+  if (els.skySearch) {
+    els.skySearch.addEventListener('input', function () {
+      state.skyQuery = els.skySearch.value || '';
+      buildSkyStars();
+      if (els.skyCount) els.skyCount.textContent = String(skyFilteredMemories().length);
+      renderSkyList();
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sky-view]'), function (btn) {
+    btn.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-sky-view]'), function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      skyState.view = btn.dataset.skyView;
+      if (els.skyList) els.skyList.hidden = skyState.view !== 'list';
+    });
+  });
+  if (els.skyCanvas) {
+    els.skyCanvas.addEventListener('click', function (event) {
+      var rect = els.skyCanvas.getBoundingClientRect();
+      var x = event.clientX - rect.left;
+      var y = event.clientY - rect.top;
+      var best = null;
+      var bestDist = 26;
+      skyState.stars.forEach(function (star) {
+        var dx = star.x - x;
+        var dy = star.y - y;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < bestDist) { bestDist = dist; best = star; }
+      });
+      if (best) showSkyDetail(best.memory);
+    });
+  }
+  if (els.skyDetailClose) els.skyDetailClose.addEventListener('click', hideSkyDetail);
+  if (els.skyDetailDelete) els.skyDetailDelete.addEventListener('click', deleteSelectedSkyMemory);
+
   if (els.keepAliveBtn) els.keepAliveBtn.addEventListener('click', tryKeepAliveNow);
   if (els.batteryOptBtn) els.batteryOptBtn.addEventListener('click', function () {
     if (window.Android && window.Android.requestBatteryExemption) {
@@ -7511,7 +7793,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '2.9.0';
+  var APP_VERSION = '3.0.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();

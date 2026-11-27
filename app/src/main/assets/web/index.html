@@ -651,6 +651,40 @@
   <div class="page-body" id="memoryBody"></div>
 </section>
 
+<!-- 星忆（记忆星图，整页） -->
+<section class="page page-sub page-sky" id="memorySkyPage" aria-label="星忆">
+  <header class="page-head">
+    <button class="icon-btn" id="skyBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">星忆</h2>
+    <button class="page-action" id="skyAdd">添加</button>
+  </header>
+  <div class="sky-stage" id="skyStage">
+    <canvas id="skyCanvas"></canvas>
+    <div class="sky-hud">
+      <strong id="skyCount">0</strong><span>颗记忆星</span>
+    </div>
+    <div class="sky-search">
+      <input id="skySearch" type="search" placeholder="搜索记忆…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="segmented sky-tabs">
+      <button class="segment active" data-sky-view="map" type="button">星图</button>
+      <button class="segment" data-sky-view="list" type="button">时序</button>
+    </div>
+  </div>
+  <div class="sky-list" id="skyList" hidden></div>
+  <div class="sky-detail" id="skyDetail" hidden>
+    <div class="sky-detail-head">
+      <span class="sky-detail-kicker" id="skyDetailKicker">记忆</span>
+      <button class="icon-btn" id="skyDetailClose" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="sky-detail-text" id="skyDetailText"></p>
+    <div class="sky-detail-meta" id="skyDetailMeta"></div>
+    <div class="sky-detail-actions">
+      <button class="mini-btn" id="skyDetailDelete" type="button">删除</button>
+    </div>
+  </div>
+</section>
+
 <!-- 隐私（整页） -->
 <section class="page page-sub" id="privacyPage" aria-label="隐私">
   <header class="page-head">
@@ -779,7 +813,7 @@
         <circle class="beidou-core" cx="18" cy="88" r="2.4" />
       </svg>
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v2.9.0</div>
+      <div class="about-version" id="aboutVersion">v3.0.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
 
       <div class="about-author-card">
