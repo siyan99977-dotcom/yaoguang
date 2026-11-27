@@ -57,3 +57,11 @@ THE SOFTWARE.
 
 角色卡解析兼容 Character Card V2 / V3 规范（chara_card_v2 / chara_card_v3）与 Tavern V1 字段，
 规范由社区维护，本项目只实现导入与展示，不内置任何角色卡内容。
+
+
+## 记忆星图界面模板
+
+- 来源：Operit「星忆」记忆星图模块（解密产物，随附 MIT LICENSE：`app/src/main/assets/web/xingyi/LICENSE`）
+- 使用范围：仅复用其界面、星图渲染与交互模板（`xingyi/` 目录），去除了 Operit 宿主桥与破解/口号文本
+- 数据：完全改为读取「神羽·瑶光」本地记忆库（`localStorage: yg.memories`），不连接任何 Operit 服务
+- 原模板版权归其作者所有；本项目按 MIT 许可使用并保留原始 LICENSE 文件

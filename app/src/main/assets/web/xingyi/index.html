@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#040810">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>记忆星图 · 神羽·瑶光</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <canvas id="sky" aria-label="记忆星图"></canvas>
+    <div class="nebula nebula-a" aria-hidden="true"></div>
+    <div class="nebula nebula-b" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true"><span></span><i></i></div>
+        <div>
+          <h1>记忆星图</h1>
+          <p id="scope-label">全部记忆</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" id="refresh-button" type="button" aria-label="刷新记忆" title="刷新记忆">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+        <button class="icon-button" id="search-button" type="button" aria-label="搜索记忆" title="搜索记忆">
+          <i data-lucide="search"></i>
+        </button>
+      </div>
+    </header>
+
+    <section class="control-rail" aria-label="星图控制">
+      <button class="scope-button" id="scope-button" type="button">
+        <i data-lucide="orbit"></i>
+        <span id="scope-button-label">全部角色</span>
+        <i data-lucide="chevron-down"></i>
+      </button>
+      <button class="rail-icon-button" id="import-button" type="button" aria-label="绑定角色并接入对话" title="绑定角色并接入对话">
+        <i data-lucide="database-zap"></i>
+      </button>
+      <div class="segmented" role="tablist" aria-label="浏览方式">
+        <button class="segment active" type="button" data-view="map" role="tab" aria-selected="true">
+          <i data-lucide="sparkles"></i><span>星图</span>
+        </button>
+        <button class="segment" type="button" data-view="list" role="tab" aria-selected="false">
+          <i data-lucide="rows-3"></i><span>时序</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="map-hud" id="map-hud" aria-live="polite">
+      <div class="count-block">
+        <strong id="memory-count">0</strong>
+        <span>颗记忆星</span>
+      </div>
+      <p id="map-hint">轻触一颗星，沿着光线找回相关记忆</p>
+      <button class="recenter-button" id="recenter-button" type="button" aria-label="重新居中" title="重新居中">
+        <i data-lucide="locate-fixed"></i>
+      </button>
+    </section>
+
+    <section class="timeline hidden" id="timeline" aria-label="记忆时序列表">
+      <div class="timeline-inner" id="timeline-list"></div>
+    </section>
+
+    <section class="empty-state hidden" id="empty-state">
+      <div class="empty-orbit" aria-hidden="true"><span></span></div>
+      <h2>这片星域还很安静</h2>
+      <p id="empty-copy">原生记忆库中暂时没有可展示的内容。</p>
+      <button class="primary-button" id="empty-refresh" type="button">
+        <i data-lucide="refresh-cw"></i><span>重新读取</span>
+      </button>
+    </section>
+
+    <aside class="detail-sheet" id="detail-sheet" aria-hidden="true" aria-label="记忆详情">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="detail-head">
+        <div class="detail-star" id="detail-star" aria-hidden="true"></div>
+        <div class="detail-title-wrap">
+          <p id="detail-kicker">记忆</p>
+          <h2 id="detail-title">记忆标题</h2>
+        </div>
+        <button class="icon-button sheet-close" id="detail-close" type="button" aria-label="关闭详情">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="detail-body">
+        <div class="meta-row" id="detail-meta"></div>
+        <p class="detail-content" id="detail-content"></p>
+        <div class="tag-list" id="detail-tags"></div>
+        <section class="related-block">
+          <div class="section-label">
+            <span>相连的记忆</span>
+            <strong id="related-count">0</strong>
+          </div>
+          <div class="related-list" id="related-list"></div>
+        </section>
+      </div>
+    </aside>
+
+    <div class="scrim hidden" id="scrim"></div>
+
+    <section class="modal-sheet hidden" id="search-sheet" role="dialog" aria-modal="true" aria-labelledby="search-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">穿过星海</p>
+          <h2 id="search-title">搜索一段记忆</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-modal aria-label="关闭搜索"><i data-lucide="x"></i></button>
+      </div>
+      <form id="search-form">
+        <label class="search-field">
+          <i data-lucide="search"></i>
+          <input id="search-input" type="search" enterkeyhint="search" autocomplete="off" placeholder="人物、地点、约定或一句话">
+          <button class="clear-search hidden" id="clear-search" type="button" aria-label="清空"><i data-lucide="circle-x"></i></button>
+        </label>
+        <div class="search-suggestions" aria-label="搜索建议">
+          <button type="button" data-suggestion="重要的约定">重要的约定</button>
+          <button type="button" data-suggestion="喜欢与习惯">喜欢与习惯</button>
+          <button type="button" data-suggestion="一起经历的事">一起经历的事</button>
+        </div>
+        <button class="primary-button search-submit" type="submit">
+          <i data-lucide="telescope"></i><span>在星海中寻找</span>
+        </button>
+      </form>
+    </section>
+
+    <section class="modal-sheet scope-sheet hidden" id="scope-sheet" role="dialog" aria-modal="true" aria-labelledby="scope-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">观察范围</p>
+          <h2 id="scope-title">选择一片星域</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-modal aria-label="关闭筛选"><i data-lucide="x"></i></button>
+      </div>
+      <div class="scope-options" id="scope-options"></div>
+    </section>
+
+    <section class="modal-sheet import-sheet hidden" id="import-sheet" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">对话接入</p>
+          <h2 id="import-title">绑定角色与对话</h2>
+        </div>
+        <button class="icon-button" id="import-close" type="button" aria-label="关闭对话接入"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="binding-status" id="binding-status">
+        <i data-lucide="link-2"></i>
+        <span id="binding-status-text">正在读取绑定状态</span>
+      </div>
+
+      <form id="import-form">
+        <div class="import-fields">
+          <label class="select-field">
+            <span>绑定角色</span>
+            <span class="select-control">
+              <i data-lucide="user-round"></i>
+              <select id="import-role" aria-label="绑定角色"></select>
+              <i data-lucide="chevron-down"></i>
+            </span>
+          </label>
+          <label class="select-field">
+            <span>接入对话</span>
+            <span class="select-control">
+              <i data-lucide="messages-square"></i>
+              <select id="import-chat" aria-label="接入对话"></select>
+              <i data-lucide="chevron-down"></i>
+            </span>
+          </label>
+        </div>
+
+        <div class="import-warning hidden" id="import-warning">
+          <i data-lucide="info"></i>
+          <span id="import-warning-text"></span>
+        </div>
+
+        <div class="import-progress" id="import-progress" aria-live="polite">
+          <div class="progress-copy">
+            <span id="import-stage">准备读取对话</span>
+            <strong id="import-percent">0%</strong>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="对话接入进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="import-progress-bar"></span>
+          </div>
+          <p id="import-progress-detail">等待开始</p>
+        </div>
+
+        <button class="primary-button import-submit" id="import-submit" type="submit">
+          <i data-lucide="database-zap"></i>
+          <span id="import-submit-label">绑定并接入记忆库</span>
+        </button>
+        <button class="import-cancel" id="import-cancel" type="button">
+          <i data-lucide="x"></i>
+          <span id="import-cancel-label">取消</span>
+        </button>
+      </form>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+  <script src="local-host.js"></script>
+  <script src="lucide.min.js"></script>
+  <script src="starmap-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

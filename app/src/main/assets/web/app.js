@@ -217,6 +217,9 @@
     memoryBack: $('memoryBack'),
     memoryBody: $('memoryBody'),
     memoryEntrySub: $('memoryEntrySub'),
+    memoryMapOverlay: $('memoryMapOverlay'),
+    memoryMapFrame: $('memoryMapFrame'),
+    memoryMapClose: $('memoryMapClose'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -6208,6 +6211,36 @@
     return wrap;
   }
 
+  function openMemoryMap() {
+    if (!els.memoryMapOverlay || !els.memoryMapFrame) return;
+    els.memoryMapFrame.src = 'xingyi/index.html?t=' + Date.now();
+    els.memoryMapOverlay.hidden = false;
+  }
+
+  function closeMemoryMap() {
+    if (!els.memoryMapOverlay) return;
+    els.memoryMapOverlay.hidden = true;
+    if (els.memoryMapFrame) els.memoryMapFrame.src = 'about:blank';
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!data || data.type !== 'yg-memories-request') return;
+    try {
+      event.source.postMessage({
+        type: 'yg-memories-data',
+        items: (state.memories || []).map(function (item) {
+          return {
+            id: item.id,
+            text: item.text,
+            source: item.source,
+            createdAt: item.createdAt
+          };
+        })
+      }, '*');
+    } catch (e) { /* ignore */ }
+  });
+
   function renderMemoryPage() {
     var body = els.memoryBody;
     if (!body) return;
@@ -6324,6 +6357,12 @@
         showToast('记忆库已清空');
       });
     });
+    var mapBtn = document.createElement('button');
+    mapBtn.type = 'button';
+    mapBtn.className = 'mini-btn';
+    mapBtn.textContent = '记忆星图';
+    mapBtn.addEventListener('click', openMemoryMap);
+    actions.insertBefore(mapBtn, clear);
     actions.appendChild(clear);
     body.appendChild(actions);
   }
@@ -7481,6 +7520,7 @@
   if (els.skyDetailClose) els.skyDetailClose.addEventListener('click', hideSkyDetail);
   if (els.skyDetailDelete) els.skyDetailDelete.addEventListener('click', deleteSelectedSkyMemory);
 
+  if (els.memoryMapClose) els.memoryMapClose.addEventListener('click', closeMemoryMap);
   if (els.keepAliveBtn) els.keepAliveBtn.addEventListener('click', tryKeepAliveNow);
   if (els.batteryOptBtn) els.batteryOptBtn.addEventListener('click', function () {
     if (window.Android && window.Android.requestBatteryExemption) {
