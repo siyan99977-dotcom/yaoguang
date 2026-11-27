@@ -220,6 +220,7 @@
     memoryMapOverlay: $('memoryMapOverlay'),
     memoryMapFrame: $('memoryMapFrame'),
     memoryMapClose: $('memoryMapClose'),
+    memoryMapManage: $('memoryMapManage'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -1177,7 +1178,7 @@
     '历史：多会话、置顶、搜索（显示匹配处数、跳转定位并高亮）、分组（创建/重命名/删除/移动/折叠）。',
     '私密对话：内存态，不写 localStorage、不进历史、不参与搜索；使用独立原生内置私密提示词与「私密模式提示词」；不做自动压缩。',
     '提示词：原生层加密内置指令（最高优先级，用户不可改）；自定义提示词（手写或导入 txt/md/json，只能追加）；私密模式独立提示词。',
-    '记忆库：AI 通过 ```memory 代码块写入或用户手动添加，去重后保存本地，并在每次对话的 system 中以提示方式注入（上限约 4000 字/120 条）。',
+    '星月命图（记忆库）：AI 通过 ```memory 代码块写入或用户手动添加，去重后保存本地，并在每次对话的 system 中以提示方式注入（上限约 4000 字/120 条）。',
     '角色卡：导入 SillyTavern Character Card V1/V2/V3（JSON 或内嵌 chara 的 PNG），可编辑名字/设定/性格/场景/开场白/示例/角色规则/后置指令，当前角色注入 system，新会话插入开场白，支持 {{char}}/{{user}}。',
     '外观：性能/简洁显示模式、浅色/深色/跟随系统、正楷/行楷/自定义字体、四档字号、六种强调色；简洁模式移除模糊/玻璃/无关动画。',
     '模型：GET /models 动态拉取、逐个可用性探针检测（缓存 24h）、手填自定义模型名。',
@@ -1193,7 +1194,7 @@
     '2) API Key 与调用费用由用户自行承担；卸载 App 会丢失本地数据，需先导出备份。',
     '3) 设备命令拥有 Root/Shizuku 级权限，可修改系统数据，风险由用户承担。',
     '4) 本项目与 DeepSeek 官方无隶属、合作或背书关系，「DeepSeek」商标归其所有者。',
-    '5) 内置提示词、角色卡、记忆库的内容优先级：原生内置指令 > 用户附加要求 > 记忆/角色设定（不得冲突）。',
+    '5) 内置提示词、角色卡、星月命图的内容优先级：原生内置指令 > 用户附加要求 > 记忆/角色设定（不得冲突）。',
     '',
     '六、回答要求',
     '当用户询问这个 App、它的功能、实现方式、技术栈、权限、数据安全等问题时，依据以上资料准确回答，可以使用专业术语（Kotlin、WebView、SSE、OkHttp、Gradle/AGP、AAPT2、minSdk/targetSdk、activity-alias、FileProvider、SharedPreferences、localStorage、multipart、base64 data URL 等）。',
@@ -1201,7 +1202,7 @@
   ].join('\n');
 
   var MEMORY_PROTOCOL = [
-    '【记忆库】',
+    '【星月命图】',
     '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定）时，必须使用如下格式写入记忆（语言标识就是 memory，不要用 text 代码块代替）：',
     '```memory',
     '- 用户称呼我为老板',
@@ -4651,7 +4652,7 @@
         });
         recordAssistantBranch(session, session.messages[session.messages.length - 1]);
         var addedMemories = processAIMemory(handle.content);
-        if (addedMemories > 0) showToast('已写入记忆库 ' + addedMemories + ' 条');
+        if (addedMemories > 0) showToast('已点亮 ' + addedMemories + ' 颗星');
         trimMessages(session);
         session.updatedAt = Date.now();
         persistSessionsSoon();
@@ -6129,7 +6130,7 @@
     try {
       localStorage.setItem('yg.memories', JSON.stringify(state.memories));
     } catch (e) {
-      showError('记忆库保存失败（本地空间不足）');
+      showError('星月命图保存失败（本地空间不足）');
     }
   }
 
@@ -6137,9 +6138,9 @@
     if (!els.memoryEntrySub) return;
     var count = state.memories.length;
     if (!state.settings.memoryEnabled) {
-      els.memoryEntrySub.textContent = '已关闭 · 共 ' + count + ' 条记忆';
+      els.memoryEntrySub.textContent = '已关闭 · ' + count + ' 颗星点';
     } else {
-      els.memoryEntrySub.textContent = count ? ('已启用 · ' + count + ' 条记忆') : '已启用 · 暂无记忆';
+      els.memoryEntrySub.textContent = count ? ('已点亮 ' + count + ' 颗星') : '暂无星点';
     }
   }
 
@@ -6180,7 +6181,7 @@
       total += text.length;
     }
     if (!lines.length) return '';
-    return '【记忆库 · 用户允许长期记住的信息】\n' + lines.join('\n');
+    return '【星月命图 · 用户允许长期记住的信息】\n' + lines.join('\n');
   }
 
   function extractMemoryTexts(content) {
@@ -6239,7 +6240,7 @@
     var head = document.createElement('div');
     head.className = 'device-head';
     var title = document.createElement('span');
-    title.textContent = '记忆库';
+    title.textContent = '星月命图';
     var badge = document.createElement('span');
     badge.className = 'risk-badge';
     badge.textContent = added ? ('新增 ' + added + ' 条') : '已存在';
@@ -6255,16 +6256,40 @@
     return wrap;
   }
 
+  var memoryMapLoaded = false;
+  var memoryMapSignature = '';
+
+  function memoryMapDataSignature() {
+    return (state.memories || []).map(function (item) {
+      return item.id + ':' + (item.text || '').length;
+    }).join('|');
+  }
+
+  function loadMemoryMapFrame() {
+    if (!els.memoryMapFrame) return;
+    memoryMapSignature = memoryMapDataSignature();
+    memoryMapLoaded = false;
+    els.memoryMapFrame.src = 'xingyi/index.html?t=' + Date.now();
+  }
+
   function openMemoryMap() {
     if (!els.memoryMapOverlay || !els.memoryMapFrame) return;
-    els.memoryMapFrame.src = 'xingyi/index.html?t=' + Date.now();
+    var signature = memoryMapDataSignature();
+    if (!memoryMapLoaded || signature !== memoryMapSignature) {
+      loadMemoryMapFrame();
+    }
     els.memoryMapOverlay.hidden = false;
   }
 
   function closeMemoryMap() {
     if (!els.memoryMapOverlay) return;
     els.memoryMapOverlay.hidden = true;
-    if (els.memoryMapFrame) els.memoryMapFrame.src = 'about:blank';
+  }
+
+  function preloadMemoryMap() {
+    if (!els.memoryMapFrame) return;
+    if (els.memoryMapFrame.src && els.memoryMapFrame.src.indexOf('xingyi/') >= 0) return;
+    loadMemoryMapFrame();
   }
 
   window.addEventListener('message', function (event) {
@@ -6295,10 +6320,10 @@
     var switchMain = document.createElement('div');
     var label = document.createElement('div');
     label.className = 'field-label';
-    label.textContent = '启用记忆库';
+    label.textContent = '启用星月命图';
     var hint = document.createElement('div');
     hint.className = 'field-hint';
-    hint.textContent = '开启后记忆会注入每次对话的 system 提示；关闭后不再注入。';
+    hint.textContent = '开启后星月命图的记忆会注入每次对话的 system 提示；关闭后不再注入。';
     switchMain.appendChild(label);
     switchMain.appendChild(hint);
 
@@ -6322,7 +6347,7 @@
     addRow.className = 'memory-add';
     var input = document.createElement('input');
     input.type = 'text';
-    input.placeholder = '手动添加一条记忆，例如：用户称呼我为老板';
+    input.placeholder = '手动点亮一颗星，例如：用户称呼我为老板';
     var addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'mini-btn';
@@ -6333,7 +6358,7 @@
       if (addMemory(value, 'user')) {
         input.value = '';
         renderMemoryPage();
-        showToast('已添加记忆');
+        showToast('已点亮一颗星');
       } else {
         showError('这条记忆已存在');
       }
@@ -6351,7 +6376,7 @@
     var topMapBtn = document.createElement('button');
     topMapBtn.type = 'button';
     topMapBtn.className = 'mini-btn';
-    topMapBtn.textContent = '记忆星图';
+    topMapBtn.textContent = '打开星图';
     topMapBtn.addEventListener('click', openMemoryMap);
     topActions.appendChild(topMapBtn);
     body.appendChild(topActions);
@@ -6359,7 +6384,7 @@
     if (!state.memories.length) {
       var empty = document.createElement('div');
       empty.className = 'memory-empty';
-      empty.textContent = '还没有记忆。AI 会在聊到重要信息时自动写入，你也可以在上面手动添加。';
+      empty.textContent = '星月命图还是空的。AI 会在聊到重要信息时自动点亮，你也可以在上面手动添加。';
       body.appendChild(empty);
       return;
     }
@@ -6401,14 +6426,14 @@
     var clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'mini-btn';
-    clear.textContent = '清空全部记忆';
+    clear.textContent = '清空星月命图';
     clear.addEventListener('click', function () {
-      showAskSheet('清空记忆库', '将删除全部 ' + state.memories.length + ' 条记忆，且无法恢复。', '确认清空', function () {
+      showAskSheet('清空星月命图', '将删除全部 ' + state.memories.length + ' 颗星点，且无法恢复。', '确认清空', function () {
         state.memories = [];
         persistMemories();
         renderMemoryPage();
         updateMemoryEntry();
-        showToast('记忆库已清空');
+        showToast('星月命图已清空');
       });
     });
     actions.appendChild(clear);
@@ -6568,7 +6593,7 @@
     if (!memories.length) {
       var empty = document.createElement('div');
       empty.className = 'sky-empty';
-      empty.textContent = '这片星域还很安静。去记忆库添加一条，或让 AI 在对话里记录。';
+      empty.textContent = '这片星域还很安静。添加一条星点，或让 AI 在对话里点亮。';
       list.appendChild(empty);
       return;
     }
@@ -6616,7 +6641,7 @@
 
   function openMemorySky() {
     if (!state.memories.length) {
-      showToast('记忆库还是空的，先添加一条记忆');
+      showToast('星月命图还是空的，先点亮一颗星');
     }
     openSubPage('memorySkyPage');
     setTimeout(startMemorySky, 60);
@@ -7116,7 +7141,14 @@
     }
 
     Array.prototype.forEach.call(document.querySelectorAll('.settings-entry[data-subpage]'), function (btn) {
-      btn.addEventListener('click', function () { openSubPage(btn.dataset.subpage); });
+      btn.addEventListener('click', function () {
+        if (btn.dataset.subpage === 'memoryPage') {
+          // 星月命图默认直接进星图
+          openMemoryMap();
+        } else {
+          openSubPage(btn.dataset.subpage);
+        }
+      });
     });
 
     buildSettingsCards();
@@ -7569,6 +7601,15 @@
   if (els.skyDetailDelete) els.skyDetailDelete.addEventListener('click', deleteSelectedSkyMemory);
 
   if (els.memoryMapClose) els.memoryMapClose.addEventListener('click', closeMemoryMap);
+  if (els.memoryMapFrame) {
+    els.memoryMapFrame.addEventListener('load', function () { memoryMapLoaded = true; });
+  }
+  if (els.memoryMapManage) {
+    els.memoryMapManage.addEventListener('click', function () {
+      closeMemoryMap();
+      openSubPage('memoryPage');
+    });
+  }
   if (els.keepAliveBtn) els.keepAliveBtn.addEventListener('click', tryKeepAliveNow);
   if (els.batteryOptBtn) els.batteryOptBtn.addEventListener('click', function () {
     if (window.Android && window.Android.requestBatteryExemption) {
@@ -7881,12 +7922,13 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '3.0.1';
+  var APP_VERSION = '3.1.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
   buildSettingsCards();
   refreshBalance();
+  setTimeout(preloadMemoryMap, 1800);
   updateCharacterEntry();
   updateMemoryEntry();
   refreshShellStatus();

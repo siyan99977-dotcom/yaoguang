@@ -914,3 +914,12 @@ button { color: inherit; }
     width: 360px;
   }
 }
+
+
+/* 神羽·瑶光：移除角色/对话绑定入口，只保留纯本地星图 */
+#scope-button,
+#import-button,
+#scope-sheet,
+#import-sheet {
+  display: none !important;
+}

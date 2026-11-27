@@ -319,8 +319,9 @@
 <div class="memory-map-overlay" id="memoryMapOverlay" hidden>
   <div class="memory-map-bar">
     <button class="mini-btn" id="memoryMapClose" type="button">关闭</button>
-    <span>记忆星图</span>
+    <span>星月命图</span>
     <span class="memory-map-spacer"></span>
+    <button class="mini-btn" id="memoryMapManage" type="button">管理</button>
   </div>
   <iframe id="memoryMapFrame" title="记忆星图"></iframe>
 </div>
@@ -413,7 +414,7 @@
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="settings-entry" data-subpage="memoryPage">
-      <span class="settings-entry-main"><span class="settings-entry-title">记忆库</span><span class="settings-entry-sub" id="memoryEntrySub">未启用</span></span>
+      <span class="settings-entry-main"><span class="settings-entry-title">星月命图</span><span class="settings-entry-sub" id="memoryEntrySub">未启用</span></span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="settings-entry" data-subpage="privacyPage">
@@ -652,11 +653,11 @@
   <div class="page-body" id="characterBody"></div>
 </section>
 
-<!-- 记忆库（整页） -->
-<section class="page page-sub" id="memoryPage" aria-label="记忆库">
+<!-- 星月命图（管理页） -->
+<section class="page page-sub" id="memoryPage" aria-label="星月命图">
   <header class="page-head">
     <button class="icon-btn" id="memoryBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <h2 class="page-title">记忆库</h2>
+    <h2 class="page-title">星月命图 · 管理</h2>
   </header>
   <div class="page-body" id="memoryBody"></div>
 </section>
@@ -823,7 +824,7 @@
         <circle class="beidou-core" cx="18" cy="88" r="2.4" />
       </svg>
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v3.0.1</div>
+      <div class="about-version" id="aboutVersion">v3.1.0</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
 
       <div class="about-author-card">
