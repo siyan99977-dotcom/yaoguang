@@ -4378,3 +4378,105 @@ html[data-mode="performance"] .msg { contain: content; }
   border: 0;
   background: #040810;
 }
+
+
+/* ---------- 星月命图启动动画 ---------- */
+
+.memory-map-splash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background:
+    radial-gradient(80% 60% at 20% 10%, rgba(60, 90, 160, .35), transparent 62%),
+    radial-gradient(70% 60% at 85% 90%, rgba(120, 85, 170, .25), transparent 60%),
+    #040810;
+  transition: opacity .32s var(--ease), visibility .32s var(--ease);
+}
+
+.memory-map-splash.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.memory-map-splash[hidden] { display: none !important; }
+
+.mm-beidou {
+  width: 118px;
+  height: 118px;
+  overflow: visible;
+}
+
+.mm-lines {
+  fill: none;
+  stroke: #e8c97a;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 240;
+  stroke-dashoffset: 240;
+  animation: mmDraw 1.1s cubic-bezier(.4, 0, .2, 1) .05s forwards;
+}
+
+@keyframes mmDraw { to { stroke-dashoffset: 0; } }
+
+.mm-stars circle {
+  fill: #ffd27f;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mmStar .45s cubic-bezier(.34, 1.4, .64, 1) both;
+}
+
+.mm-stars circle:nth-child(1) { animation-delay: .38s; }
+.mm-stars circle:nth-child(2) { animation-delay: .5s; }
+.mm-stars circle:nth-child(3) { animation-delay: .62s; }
+.mm-stars circle:nth-child(4) { animation-delay: .74s; }
+.mm-stars circle:nth-child(5) { animation-delay: .84s; }
+.mm-stars circle:nth-child(6) { animation-delay: .92s; }
+
+@keyframes mmStar {
+  from { opacity: 0; transform: scale(.3); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.mm-glow { fill: #ffe08a; opacity: .22; animation: mmGlow 1.8s ease-in-out .7s infinite; }
+.mm-alkaid { fill: #fff0b8; opacity: 0; animation: mmStar .6s cubic-bezier(.34, 1.5, .64, 1) .9s both, mmBreathe 2s ease-in-out 1.4s infinite; }
+.mm-core { fill: #fff; opacity: 0; animation: mmStar .4s ease-out 1.05s both; }
+
+@keyframes mmGlow { 0%, 100% { opacity: .16; } 50% { opacity: .4; } }
+@keyframes mmBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+.mm-title {
+  margin-top: 4px;
+  font-size: 17px;
+  letter-spacing: 7px;
+  color: #e6f0ff;
+  opacity: 0;
+  animation: mmFade .6s var(--ease) .95s both;
+}
+
+.mm-sub {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: rgba(221, 235, 250, .55);
+  opacity: 0;
+  animation: mmFade .6s var(--ease) 1.1s both;
+}
+
+@keyframes mmFade {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+.memory-map-overlay iframe {
+  opacity: 1;
+  transition: opacity .28s var(--ease);
+}
+
+.memory-map-overlay iframe.loading { opacity: 0; }

@@ -221,6 +221,7 @@
     memoryMapFrame: $('memoryMapFrame'),
     memoryMapClose: $('memoryMapClose'),
     memoryMapManage: $('memoryMapManage'),
+    memoryMapSplash: $('memoryMapSplash'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -6258,6 +6259,9 @@
 
   var memoryMapLoaded = false;
   var memoryMapSignature = '';
+  var memoryMapSplashTimer = 0;
+  var memoryMapOpenedAt = 0;
+  var memoryMapPendingReveal = false;
 
   function memoryMapDataSignature() {
     return (state.memories || []).map(function (item) {
@@ -6272,18 +6276,59 @@
     els.memoryMapFrame.src = 'xingyi/index.html?t=' + Date.now();
   }
 
+  function revealMemoryMap() {
+    memoryMapPendingReveal = false;
+    if (!els.memoryMapSplash || !els.memoryMapFrame) return;
+    els.memoryMapFrame.classList.remove('loading');
+    els.memoryMapSplash.classList.add('done');
+    setTimeout(function () {
+      if (els.memoryMapSplash && els.memoryMapSplash.classList.contains('done')) {
+        els.memoryMapSplash.hidden = true;
+      }
+    }, 340);
+  }
+
+  function scheduleMemoryMapReveal() {
+    memoryMapPendingReveal = true;
+    if (memoryMapSplashTimer) clearTimeout(memoryMapSplashTimer);
+    // 进入命图也走一遍启动动画：至少 700ms
+    if (!memoryMapLoaded) return;
+    var wait = Math.max(0, 700 - (Date.now() - memoryMapOpenedAt));
+    memoryMapSplashTimer = setTimeout(function () {
+      memoryMapSplashTimer = 0;
+      if (memoryMapPendingReveal) revealMemoryMap();
+    }, wait);
+  }
+
   function openMemoryMap() {
     if (!els.memoryMapOverlay || !els.memoryMapFrame) return;
+    memoryMapOpenedAt = Date.now();
     var signature = memoryMapDataSignature();
     if (!memoryMapLoaded || signature !== memoryMapSignature) {
       loadMemoryMapFrame();
     }
+    if (els.memoryMapFrame) els.memoryMapFrame.classList.add('loading');
+    if (els.memoryMapSplash) {
+      els.memoryMapSplash.hidden = false;
+      els.memoryMapSplash.classList.remove('done');
+    }
     els.memoryMapOverlay.hidden = false;
+    scheduleMemoryMapReveal();
   }
 
   function closeMemoryMap() {
     if (!els.memoryMapOverlay) return;
+    if (memoryMapSplashTimer) {
+      clearTimeout(memoryMapSplashTimer);
+      memoryMapSplashTimer = 0;
+    }
+    memoryMapPendingReveal = false;
     els.memoryMapOverlay.hidden = true;
+    if (els.memoryMapSplash) {
+      els.memoryMapSplash.hidden = true;
+      els.memoryMapSplash.classList.remove('done');
+    }
+    if (els.memoryMapFrame) els.memoryMapFrame.classList.remove('loading');
   }
 
   function preloadMemoryMap() {
@@ -7602,7 +7647,17 @@
 
   if (els.memoryMapClose) els.memoryMapClose.addEventListener('click', closeMemoryMap);
   if (els.memoryMapFrame) {
-    els.memoryMapFrame.addEventListener('load', function () { memoryMapLoaded = true; });
+    els.memoryMapFrame.addEventListener('load', function () {
+      memoryMapLoaded = true;
+      if (els.memoryMapOverlay && !els.memoryMapOverlay.hidden) {
+        var wait = Math.max(0, 700 - (Date.now() - memoryMapOpenedAt));
+        if (memoryMapSplashTimer) clearTimeout(memoryMapSplashTimer);
+        memoryMapSplashTimer = setTimeout(function () {
+          memoryMapSplashTimer = 0;
+          if (memoryMapPendingReveal) revealMemoryMap();
+        }, wait);
+      }
+    });
   }
   if (els.memoryMapManage) {
     els.memoryMapManage.addEventListener('click', function () {
@@ -7922,13 +7977,14 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '3.1.0';
+  var APP_VERSION = '3.1.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
   buildSettingsCards();
   refreshBalance();
-  setTimeout(preloadMemoryMap, 1800);
+  // 启动后立即预加载，进入命图时基本不用等
+  setTimeout(preloadMemoryMap, 250);
   updateCharacterEntry();
   updateMemoryEntry();
   refreshShellStatus();

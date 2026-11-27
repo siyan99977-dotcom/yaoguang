@@ -5,7 +5,7 @@
 自带 API Key 直连官方接口，无账号、无后端、无云同步；对话与数据只保存在本机。
 界面使用 WebView + 手写 HTML/CSS/JS/SVG 实现，原生层用 Kotlin 负责网络流式、附件上传、系统能力与安全。
 
-版本：**3.0.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0（API 26）｜ 许可：MIT
+版本：**3.1.1** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0（API 26）｜ 许可：MIT
 作者：**siyan** ｜ 详细说明：[docs/使用说明.md](docs/使用说明.md) ｜ 更新记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
