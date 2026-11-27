@@ -18,3 +18,5 @@ dist/
 *.env
 release/
 app/release/
+
+keystore.properties

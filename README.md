@@ -5,7 +5,7 @@
 自带 API Key 直连官方接口，无账号、无后端、无云同步；对话与数据只保存在本机。
 界面使用 WebView + 手写 HTML/CSS/JS/SVG 实现，原生层用 Kotlin 负责网络流式、附件上传、系统能力与安全。
 
-版本：**3.1.1** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0（API 26）｜ 许可：MIT
+版本：**3.2.0** ｜ 包名：`com.siyan.shenyu.yaoguang` ｜ 最低 Android 8.0（API 26）｜ 许可：MIT
 作者：**siyan** ｜ 详细说明：[docs/使用说明.md](docs/使用说明.md) ｜ 更新记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -60,12 +60,17 @@
 
 启动动画使用 CSS `transform/opacity` 时间驱动，适配 60–240Hz；性能模式会降低模糊与阴影开销。
 
+## 下载
+
+- GitHub Releases 提供正式签名 APK（`yaoguang-v3.2.0-release.apk`）
+- 正式版使用独立签名，**不能直接覆盖安装 debug 版**；请先导出备份再卸载旧版
+
 ## 构建
 
 ```bash
 # 需要 JDK 17、Android SDK（compileSdk 34）
-./gradlew :app:assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug   # 调试版
+./gradlew :app:assembleRelease # 正式签名版（需要 keystore.properties）
 ```
 
 **arm64 开发机注意**：Android SDK 的 AAPT2 只有 x86_64 版本。本仓库 `gradle.properties` 中的
