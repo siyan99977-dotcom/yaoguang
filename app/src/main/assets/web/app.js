@@ -1202,7 +1202,11 @@
 
   var MEMORY_PROTOCOL = [
     '【记忆库】',
-    '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定）时，用 ```memory 代码块写入记忆。',
+    '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定）时，必须使用如下格式写入记忆（语言标识就是 memory，不要用 text 代码块代替）：',
+    '```memory',
+    '- 用户称呼我为老板',
+    '- 用户喜欢简洁的回答',
+    '```',
     '每行一条，尽量简短具体；不要记录密码、密钥、验证码、身份证号等敏感信息；已有记忆不要重复写入。',
     '记忆会在之后（包括新对话）自动注入，你不需要在回复里重复背诵它们。'
   ].join('\n');
@@ -4646,6 +4650,8 @@
           ts: Date.now()
         });
         recordAssistantBranch(session, session.messages[session.messages.length - 1]);
+        var addedMemories = processAIMemory(handle.content);
+        if (addedMemories > 0) showToast('已写入记忆库 ' + addedMemories + ' 条');
         trimMessages(session);
         session.updatedAt = Date.now();
         persistSessionsSoon();
@@ -6177,6 +6183,44 @@
     return '【记忆库 · 用户允许长期记住的信息】\n' + lines.join('\n');
   }
 
+  function extractMemoryTexts(content) {
+    var texts = [];
+    var fence = /```([a-zA-Z0-9_-]*)\s*\n([\s\S]*?)```/g;
+    var match;
+    while ((match = fence.exec(String(content || ''))) !== null) {
+      var lang = (match[1] || '').toLowerCase();
+      var lines = (match[2] || '').split('\n')
+        .map(function (line) { return line.replace(/^\s*[-*•\d.、]+\s*/, '').trim(); })
+        .filter(function (line) { return line.length > 0; });
+      if (!lines.length) continue;
+
+      if (lang === 'memory' || lang === 'memories') {
+        texts = texts.concat(lines);
+        continue;
+      }
+      // 兼容：模型写成 ```text 但第一行是 memory / 记忆
+      var first = lines[0].toLowerCase();
+      if (first === 'memory' || first === 'memories' || lines[0] === '记忆') {
+        texts = texts.concat(lines.slice(1));
+      }
+    }
+    return texts.filter(function (text) { return text.length > 0; });
+  }
+
+  function processAIMemory(content) {
+    if (!state.settings.memoryEnabled) return 0;
+    var texts = extractMemoryTexts(content);
+    var added = 0;
+    texts.forEach(function (text) {
+      if (addMemory(text, 'ai')) added++;
+    });
+    if (added) {
+      updateMemoryEntry();
+      if (els.memoryPage && els.memoryPage.classList.contains('open')) renderMemoryPage();
+    }
+    return added;
+  }
+
   function buildMemoryCard(code) {
     var lines = String(code || '').split('\n')
       .map(function (line) {
@@ -6302,6 +6346,16 @@
     addRow.appendChild(addBtn);
     body.appendChild(addRow);
 
+    var topActions = document.createElement('div');
+    topActions.className = 'memory-actions';
+    var topMapBtn = document.createElement('button');
+    topMapBtn.type = 'button';
+    topMapBtn.className = 'mini-btn';
+    topMapBtn.textContent = '记忆星图';
+    topMapBtn.addEventListener('click', openMemoryMap);
+    topActions.appendChild(topMapBtn);
+    body.appendChild(topActions);
+
     if (!state.memories.length) {
       var empty = document.createElement('div');
       empty.className = 'memory-empty';
@@ -6357,12 +6411,6 @@
         showToast('记忆库已清空');
       });
     });
-    var mapBtn = document.createElement('button');
-    mapBtn.type = 'button';
-    mapBtn.className = 'mini-btn';
-    mapBtn.textContent = '记忆星图';
-    mapBtn.addEventListener('click', openMemoryMap);
-    actions.insertBefore(mapBtn, clear);
     actions.appendChild(clear);
     body.appendChild(actions);
   }
@@ -7833,7 +7881,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '3.0.0';
+  var APP_VERSION = '3.0.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   setupSettingsHub();
