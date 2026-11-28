@@ -32,6 +32,7 @@
     deviceMode: 'auto',
     autoCompact: true,
     gesturesEnabled: true,
+    gestureAnimation: true,
     autoUpdate: true,
     preloadStarMap: true,
     search: false
@@ -299,6 +300,7 @@
     thinkSwitch: $('thinkSwitch'),
     compactSwitch: $('compactSwitch'),
     gestureSwitch: $('gestureSwitch'),
+    gestureAnimSwitch: $('gestureAnimSwitch'),
     updateSwitch: $('updateSwitch'),
     preloadSwitch: $('preloadSwitch'),
     checkUpdateBtn: $('checkUpdateBtn'),
@@ -935,6 +937,7 @@
   function applyDisplayMode() {
     var mode = state.settings.displayMode || 'normal';
     document.documentElement.dataset.mode = mode === 'simple' ? 'simple' : 'normal';
+    document.documentElement.classList.toggle('no-gesture-anim', state.settings.gestureAnimation === false);
   }
 
   function applyAccent() {
@@ -1046,6 +1049,7 @@
     els.thinkSwitch.setAttribute('aria-checked', String(!!state.settings.thinking));
     els.compactSwitch.setAttribute('aria-checked', String(!!state.settings.autoCompact));
     if (els.gestureSwitch) els.gestureSwitch.setAttribute('aria-checked', String(state.settings.gesturesEnabled !== false));
+    if (els.gestureAnimSwitch) els.gestureAnimSwitch.setAttribute('aria-checked', String(state.settings.gestureAnimation !== false));
     if (els.updateSwitch) els.updateSwitch.setAttribute('aria-checked', String(state.settings.autoUpdate !== false));
     if (els.preloadSwitch) els.preloadSwitch.setAttribute('aria-checked', String(state.settings.preloadStarMap !== false));
     els.effortField.hidden = !state.settings.thinking;
@@ -1296,7 +1300,7 @@
     '一、基本信息',
     '名称：神羽·瑶光（Yaoguang）。包名：com.siyan.shenyu.yaoguang。作者 / 开发：siyan（作者形象为其私设）。开源协议：MIT。',
     '定位：开源、免登录、可独立运行的 DeepSeek 第三方 Android 客户端，自带 API Key 直连官方接口，无后端、无账号体系、无云同步。',
-    '当前版本：' + APP_VERSION + '（versionCode 由版本号换算）；版本规则：功能中位 +1，修复末位 +0.1，单位满 10 进一。仓库：github.com/siyan99977-dotcom/shenyu。',
+    '当前版本：' + APP_VERSION + '（versionCode 由版本号换算）；版本规则：功能中位 +1，修复末位 +0.1，单位满 10 进一。仓库：github.com/siyan99977-dotcom/yaoguang。',
     '',
     '二、技术架构',
     '原生层：Kotlin 1.9.24，minSdk 26 / targetSdk 34 / compileSdk 34；MainActivity 作为 WebView 壳，App 负责崩溃日志与 Shizuku 初始化关闭，另有 KeepAliveService、ReplyNotifier、AppIcon、SystemPrompt、WidgetProvider、QuickTileService、ScheduledTaskReceiver。',
@@ -1339,7 +1343,7 @@
 
   var MEMORY_PROTOCOL = [
     '【星月命途】',
-    '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定）时，必须使用如下格式写入记忆（语言标识就是 memory，不要用 text 代码块代替）：',
+    '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定），或用户说「记住」「记一下」「别忘了」「以后」时，必须主动使用如下格式写入记忆（语言标识就是 memory，不要用 text 代码块代替）：',
     '```memory',
     '- 用户称呼我为老板',
     '- 用户喜欢简洁的回答',
@@ -2236,8 +2240,9 @@
   function scheduleFlush() {
     if (flushQueued) return;
     flushQueued = true;
-    var interval = 110;
-    if (state.active && state.active.content && state.active.content.length > 6000) interval = 170;
+    var interval = 120;
+    if (state.active && state.active.content && state.active.content.length > 6000) interval = 190;
+    if (state.active && state.active.content && state.active.content.length > 12000) interval = 240;
     var wait = Math.max(0, interval - (performance.now() - lastPaintAt));
     setTimeout(function () {
       flushQueued = false;
@@ -3056,10 +3061,6 @@
     if (map[key]) {
       delete map[key];
     } else {
-      if (attachmentCount() + selectedCount() >= 6) {
-        showError('最多 6 个附件');
-        return;
-      }
       map[key] = item;
     }
     renderPicker();
@@ -4846,7 +4847,15 @@
         });
         recordAssistantBranch(session, session.messages[session.messages.length - 1]);
         var addedMemories = processAIMemory(handle.content);
-        if (addedMemories > 0) showToast('已点亮 ' + addedMemories + ' 颗星');
+        if (addedMemories > 0) showToast('已写入星月命途 ' + addedMemories + ' 条');
+        var autoMemories = 0;
+        for (var mi = session.messages.length - 1; mi >= 0; mi--) {
+          if (session.messages[mi].role === 'user') {
+            autoMemories = autoLearnUserMemory(session.messages[mi].content);
+            break;
+          }
+        }
+        if (autoMemories > 0) showToast('已自动记住 ' + autoMemories + ' 条重要信息');
         trimMessages(session);
         session.updatedAt = Date.now();
         persistSessionsSoon();
@@ -6646,6 +6655,29 @@
     return texts.filter(function (text) { return text.length > 0; });
   }
 
+  function autoLearnUserMemory(text) {
+    if (!state.settings.memoryEnabled) return 0;
+    var value = String(text || '').trim();
+    if (!value || value.length < 5) return 0;
+    var triggers = /(记住|记一下|别忘了|以后|下次|我叫|我的名字|我是|我喜欢|我不喜欢|我讨厌|我习惯|我住在|我生日|我的生日|约定|答应我|我们在)/;
+    if (!triggers.test(value)) return 0;
+    var sentences = value.split(/[。！？!?\n]/).map(function (line) {
+      return line.replace(/^\s*[-*•\d.、]+\s*/, '').trim();
+    }).filter(function (line) {
+      return line.length >= 5 && line.length <= 140 && /(我|本人|咱|记住|约定)/.test(line);
+    }).slice(0, 3);
+    var added = 0;
+    sentences.forEach(function (line) {
+      if (addMemory(line, 'ai')) added++;
+    });
+    if (added) {
+      updateMemoryEntry();
+      if (els.memoryPage && els.memoryPage.classList.contains('open')) renderMemoryPage();
+      persistLocalBackup();
+    }
+    return added;
+  }
+
   function processAIMemory(content) {
     if (!state.settings.memoryEnabled) return 0;
     var texts = extractMemoryTexts(content);
@@ -7736,7 +7768,7 @@
     try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
     try { localStorage.setItem('yg.lastUpdateCheck', String(Date.now())); } catch (e) { /* ignore */ }
     var tag = data.tag_name || '';
-    var url = data.html_url || 'https://github.com/siyan99977-dotcom/shenyu/releases';
+    var url = data.html_url || 'https://github.com/siyan99977-dotcom/yaoguang/releases';
     if (!tag || !isNewerVersion(tag, APP_VERSION)) {
       showToast('当前已是最新版本');
       return;
@@ -8355,6 +8387,15 @@
       syncSettingUI();
     });
   }
+  if (els.gestureAnimSwitch) {
+    els.gestureAnimSwitch.addEventListener('click', function () {
+      state.settings.gestureAnimation = state.settings.gestureAnimation === false;
+      saveSettings();
+      applyDisplayMode();
+      syncSettingUI();
+      showToast(state.settings.gestureAnimation ? '手势动画已开启' : '手势动画已关闭');
+    });
+  }
   if (els.updateSwitch) {
     els.updateSwitch.addEventListener('click', function () {
       state.settings.autoUpdate = state.settings.autoUpdate === false;
@@ -8666,7 +8707,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '4.1.2';
+  var APP_VERSION = '4.3.0';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   restoreApiKey();

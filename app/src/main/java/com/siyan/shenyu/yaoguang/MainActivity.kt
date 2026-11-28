@@ -828,7 +828,7 @@ class MainActivity : ComponentActivity() {
                         Intent(MediaStore.ACTION_PICK_IMAGES).apply {
                             type = "image/*"
                             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                            putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 10)
+                            putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 100)
                         }
                     } else {
                         Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -1737,7 +1737,7 @@ class MainActivity : ComponentActivity() {
             Thread {
                 try {
                     val request = Request.Builder()
-                        .url("https://api.github.com/repos/siyan99977-dotcom/shenyu/releases/latest")
+                        .url("https://api.github.com/repos/siyan99977-dotcom/yaoguang/releases/latest")
                         .header("User-Agent", "yaoguang-updater")
                         .header("Accept", "application/vnd.github+json")
                         .get()

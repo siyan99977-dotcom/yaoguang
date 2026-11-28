@@ -4512,3 +4512,39 @@ html[data-mode="performance"] .msg { contain: content; }
 }
 
 .lock-biometric[hidden] { display: none !important; }
+
+
+/* 消息操作栏：始终横排，不换行、不竖排 */
+.msg-actions {
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.msg-actions::-webkit-scrollbar { display: none; }
+
+.msg-act {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 手势/页面动画总开关 */
+html.no-gesture-anim .drawer,
+html.no-gesture-anim .drawer-backdrop,
+html.no-gesture-anim .backdrop,
+html.no-gesture-anim .page,
+html.no-gesture-anim .sheet,
+html.no-gesture-anim .picker,
+html.no-gesture-anim .modal,
+html.no-gesture-anim .msg {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* 流式输出时不播消息入场动画，减少掉帧 */
+html.streaming .msg { animation: none !important; }
+
+/* 消息隔离布局，减少重排范围 */
+.msg { contain: layout paint; }
