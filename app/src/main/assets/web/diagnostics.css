@@ -1,0 +1,160 @@
+/* ===========================================================
+   神羽·瑶光 —— 独立诊断页样式
+   配合 diagnostics.js 使用，全部颜色/圆角取自 style.css 的设计 token，
+   深色模式自动跟随 html[data-theme="dark"]，无需额外覆盖。
+   =========================================================== */
+
+.diagnostics {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 28px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.diagnostics-head {
+  padding: 0 2px;
+}
+
+.diagnostics-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.diagnostics-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+/* ---------- 卡片 ---------- */
+
+.diagnostics-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--sidebar);
+  overflow: hidden;
+}
+
+.diagnostics-card-title {
+  padding: 10px 12px;
+  font-size: 11px;
+  letter-spacing: .5px;
+  color: var(--text-3);
+  background: var(--inline-code);
+}
+
+.diagnostics-row {
+  display: flex;
+  gap: 12px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* 卡片标题下的第一行不需要分隔线 */
+.diagnostics-card-title + .diagnostics-row {
+  border-top: 0;
+}
+
+.diagnostics-key {
+  flex: 0 0 92px;
+  color: var(--text-3);
+}
+
+.diagnostics-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.diagnostics-value.is-mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 17px;
+}
+
+/* ---------- 崩溃日志 ---------- */
+
+.diagnostics-log-title {
+  padding: 10px 12px 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+.diagnostics-log {
+  margin: 8px 12px 12px;
+  padding: 10px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-overflow-scrolling: touch;
+}
+
+.diagnostics-log.is-empty {
+  color: var(--text-3);
+}
+
+/* ---------- 复制按钮 ---------- */
+
+.diagnostics-actions {
+  display: flex;
+}
+
+.diagnostics-btn {
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-m);
+  background: var(--ghost-fill);
+  color: var(--brand-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.diagnostics-btn:active {
+  background: var(--ghost-hover);
+}
+
+.diagnostics-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.diagnostics-hint {
+  margin-top: -6px;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--caption);
+  text-align: center;
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 360px) {
+  .diagnostics-row {
+    gap: 8px;
+  }
+
+  .diagnostics-key {
+    flex-basis: 78px;
+  }
+}

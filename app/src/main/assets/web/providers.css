@@ -1,0 +1,309 @@
+/* ===========================================================
+   神羽·瑶光 —— 多 Provider / 多 Key 管理界面样式
+   配合 providers.js 使用，颜色 / 圆角全部复用 style.css 的设计 token，
+   深色模式由 html[data-theme="dark"] 自动覆盖，无需额外规则。
+   =========================================================== */
+
+.providers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 28px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 头部 ---------- */
+
+.providers-head {
+  padding: 0 2px;
+}
+
+.providers-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.providers-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+.providers-status {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--brand-text);
+}
+
+/* ---------- 列表 / 卡片 ---------- */
+
+.providers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.providers-card {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--sidebar);
+  transition: border-color .2s var(--ease), background-color .2s var(--ease);
+}
+
+.providers-card.is-active {
+  border-color: var(--ghost-border);
+  background: var(--ghost-fill);
+}
+
+.providers-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.providers-card-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.providers-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.providers-meta {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.providers-meta-row {
+  display: flex;
+  gap: 8px;
+}
+
+.providers-meta-key {
+  flex: 0 0 64px;
+  color: var(--text-3);
+}
+
+.providers-meta-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+.providers-meta-value.is-mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.providers-card-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- 按钮 ---------- */
+
+.providers-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-l3);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  transition: background-color .2s var(--ease), transform .12s var(--ease);
+}
+
+.providers-btn:active {
+  transform: scale(.97);
+  background: var(--hover);
+}
+
+.providers-btn[disabled] {
+  opacity: .55;
+  cursor: default;
+  transform: none;
+}
+
+.providers-btn.is-primary {
+  border-color: var(--ghost-border);
+  background: var(--ghost-fill);
+  color: var(--brand-text);
+}
+
+.providers-btn.is-primary:active:not([disabled]) {
+  background: var(--ghost-hover);
+}
+
+.providers-btn.is-danger {
+  color: var(--error);
+}
+
+/* ---------- 空状态 ---------- */
+
+.providers-empty {
+  padding: 18px 12px;
+  border: 1px dashed var(--border-l3);
+  border-radius: var(--radius-m);
+  color: var(--text-3);
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---------- 表单 ---------- */
+
+.providers-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--layer2);
+}
+
+.providers-form-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.providers-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.providers-label {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.providers-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border-l3);
+  border-radius: var(--radius-s);
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  transition: border-color .2s var(--ease);
+}
+
+.providers-input:focus {
+  border-color: var(--brand);
+}
+
+.providers-input::placeholder {
+  color: var(--caption);
+}
+
+.providers-key-row {
+  display: flex;
+  gap: 8px;
+}
+
+.providers-key-row .providers-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.providers-key-toggle {
+  flex: 0 0 auto;
+  height: 38px;
+  border-radius: var(--radius-s);
+}
+
+.providers-hint {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+.providers-error {
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.providers-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.providers-form-actions .providers-btn {
+  flex: 1;
+  height: 38px;
+  border-radius: var(--radius-s);
+}
+
+.providers-form-actions .providers-btn.is-primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+.providers-form-actions .providers-btn.is-primary:active {
+  background: var(--brand-hover);
+}
+
+/* ---------- 底部操作 ---------- */
+
+.providers-actions-row {
+  display: flex;
+}
+
+.providers-add-btn {
+  flex: 1;
+  height: 38px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 360px) {
+  .providers-meta-key {
+    flex-basis: 56px;
+  }
+
+  .providers-card {
+    padding: 10px;
+  }
+}

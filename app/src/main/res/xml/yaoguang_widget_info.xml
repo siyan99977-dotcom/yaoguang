@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 神羽·瑶光 桌面小组件配置（2x4 格，横向/纵向都可缩放） -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/app_name"
+    android:initialLayout="@layout/yaoguang_widget"
+    android:minHeight="110dp"
+    android:minWidth="250dp"
+    android:previewLayout="@layout/yaoguang_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

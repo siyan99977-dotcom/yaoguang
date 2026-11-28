@@ -3,7 +3,7 @@
 **开源、免登录、可独立运行的 DeepSeek 第三方 Android 客户端**
 **Open-source, login-free, standalone DeepSeek client for Android**
 
-版本 / Version：**3.2.0** ｜ 包名 / Package：`com.siyan.shenyu.yaoguang`
+版本 / Version：**4.1.2** ｜ 包名 / Package：`com.siyan.shenyu.yaoguang`
 最低系统 / Min Android：8.0（API 26）｜ 许可 / License：MIT
 作者 / Author：**siyan** ｜ 文档 / Docs：[使用说明](docs/使用说明.md) · [发布指南](docs/发布指南.md) · [CHANGELOG](CHANGELOG.md)
 
@@ -29,6 +29,10 @@
 - **中文**：引用回复：引用内容随请求发送，气泡内展示引用来源。
 - **English**: Quote replies: quoted content is sent with the request and shown in the bubble.
 
+### 多 Provider / 全库搜索 / 分支树
+- **中文**：多组 Base URL / Key / 模型保存与切换；全库搜索索引（中文 2-gram、英文词）；会话分支树可视化并点击跳转；诊断信息页。
+- **English**: Multiple Base URL/key/model providers with instant switching; full-library search index (Chinese 2-gram + English tokens); conversation branch tree with jump-to-message; diagnostics page.
+
 ### 联网与工具 / Web & Tools
 - **中文**：智能搜索开关，调用官方服务端搜索工具并展示参考来源。
 - **English**: Web search toggle using official server-side tools, with source cards.
@@ -42,7 +46,7 @@
 ### 上下文与记忆 / Context & Memory
 - **中文**：上下文原地压缩：保留最近 10 条 + 可编辑的详细摘要（5000–20000 字），消息条数累计不清零。
 - **English**: In-place context compaction: keeps the latest 10 messages plus an editable detailed summary (5,000–20,000 chars); message counts accumulate instead of resetting.
-- **中文**：**星月命图**：AI 自动或手动记录重要信息，以星图/列表方式展示；记忆会注入之后的对话，新对话也能延续。
+- **中文**：**星月命途**：AI 自动或手动记录重要信息，以星图/列表方式展示；记忆会注入之后的对话，新对话也能延续。
 - **English**: **Star-Moon Memory Map**: AI or user records important facts, displayed as an interactive star map or list; memories are injected into later conversations, including new chats.
 
 ### 历史与搜索 / History & Search
@@ -97,7 +101,7 @@
 
 ## 下载 / Download
 
-- **正式签名版 / Signed release**：GitHub Releases → `yaoguang-v3.2.0-release.apk`（V2 + V3 签名）
+- **正式签名版 / Signed release**：GitHub Releases → `yaoguang-v4.1.2-release.apk`（V2 + V3 签名）
 - **注意**：release 签名与 debug 不同，不能直接覆盖安装 debug 版；请先导出备份再卸载旧版
 - **Note**: release and debug signatures differ; back up first, then uninstall the debug build before installing the release APK
 
@@ -136,7 +140,7 @@ Release 签名文件与密码不入库；`keystore.properties` 已在 `.gitignor
 - **代码 / Code**：MIT，见 [LICENSE](LICENSE)
 - **界面设计 / UI reference**：[DeepSeek chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）
 - **内置字体 / Fonts**：霞鹜文楷 Lite（LXGW WenKai，OFL-1.1）、马善政毛笔楷（Ma Shan Zheng，OFL-1.1），仅 woff2 子集
-- **星月命图模板 / Star map template**：Operit「星忆」（MIT，原始 LICENSE 保留在 `assets/web/xingyi/`），已移除宿主依赖与角色绑定
+- **星月命途模板 / Star map template**：Operit「星忆」（MIT，原始 LICENSE 保留在 `assets/web/xingyi/`），已移除宿主依赖与角色绑定
 - **作者形象 / Author portrait**：`author.jpg` 为作者 siyan 的私设，**不在 MIT 授权内**，未经许可请勿复用
 - 详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 

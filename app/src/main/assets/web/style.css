@@ -4480,3 +4480,35 @@ html[data-mode="performance"] .msg { contain: content; }
 }
 
 .memory-map-overlay iframe.loading { opacity: 0; }
+
+
+.memory-edit-text {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-l3);
+  border-radius: var(--radius-s);
+  background: var(--inline-code);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  resize: vertical;
+}
+
+
+.lock-biometric {
+  margin-top: 10px;
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lock-biometric[hidden] { display: none !important; }

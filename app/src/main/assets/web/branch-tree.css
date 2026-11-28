@@ -1,0 +1,197 @@
+/* ===========================================================
+   神羽·瑶光 —— 对话分支树样式（branch-tree.js）
+   颜色 / 圆角复用 style.css 的设计 token，深色模式自动跟随。
+   类名统一用 yg-bt- 前缀，不影响现有 .branch-nav。
+   =========================================================== */
+
+.yg-bt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  font-family: var(--font);
+  color: var(--text);
+}
+
+.yg-bt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.yg-bt-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.yg-bt-meta {
+  font-size: 10px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.yg-bt-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0 2px;
+}
+
+.yg-bt-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.yg-bt-node.is-assistant {
+  margin-left: 14px;
+}
+
+.yg-bt-node.has-branches > .yg-bt-row .yg-bt-badge {
+  display: inline-flex;
+}
+
+.yg-bt-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s var(--ease), border-color .16s var(--ease);
+}
+
+.yg-bt-row:active {
+  background: var(--hover);
+}
+
+.yg-bt-row.is-active {
+  border-color: var(--ghost-border);
+  background: var(--ghost-fill);
+  color: var(--text);
+}
+
+.yg-bt-row.is-selected {
+  border-color: var(--brand);
+  background: var(--ghost-fill);
+  color: var(--text);
+}
+
+.yg-bt-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.yg-bt-row.is-user .yg-bt-dot {
+  background: var(--brand);
+}
+
+.yg-bt-role {
+  flex: 0 0 auto;
+  min-width: 26px;
+  font-size: 10px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.yg-bt-row.is-user .yg-bt-role {
+  color: var(--brand-text);
+}
+
+.yg-bt-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.yg-bt-row.is-selected .yg-bt-text,
+.yg-bt-row.is-active .yg-bt-text {
+  color: var(--text);
+}
+
+.yg-bt-badge {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ghost-fill);
+  color: var(--brand-text);
+  font-size: 9px;
+  line-height: 16px;
+}
+
+.yg-bt-chevron {
+  flex: 0 0 auto;
+  color: var(--caption);
+}
+
+.yg-bt-children {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 18px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.yg-bt-children .yg-bt-row {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.yg-bt-children .yg-bt-row.yg-bt-alt .yg-bt-text {
+  color: var(--text-3);
+}
+
+.yg-bt-children .yg-bt-row.yg-bt-alt.is-active .yg-bt-text {
+  color: var(--text);
+}
+
+.yg-bt-children .yg-bt-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 2px;
+}
+
+.yg-bt-empty {
+  padding: 16px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-m);
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 360px) {
+  .yg-bt-row { padding: 6px 6px; gap: 6px; }
+  .yg-bt-text { font-size: 11px; }
+  .yg-bt-children { margin-left: 12px; padding-left: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yg-bt-row { transition: none; }
+}

@@ -31,6 +31,9 @@
     deviceCmd: false,
     deviceMode: 'auto',
     autoCompact: true,
+    gesturesEnabled: true,
+    autoUpdate: true,
+    preloadStarMap: true,
     search: false
   };
 
@@ -72,6 +75,8 @@
     skyQuery: '',
     chatSearch: null,
     quote: null,
+    knowledge: loadKnowledge(),
+    textFilePurpose: '',
     groupSheetMode: 'manage',
     movingSessionId: null,
     pendingImages: [],
@@ -222,6 +227,24 @@
     memoryMapClose: $('memoryMapClose'),
     memoryMapManage: $('memoryMapManage'),
     memoryMapSplash: $('memoryMapSplash'),
+    memoryEditBackdrop: $('memoryEditBackdrop'),
+    memoryEditSheet: $('memoryEditSheet'),
+    memoryEditText: $('memoryEditText'),
+    memoryEditCancel: $('memoryEditCancel'),
+    memoryEditSave: $('memoryEditSave'),
+    knowledgePage: $('knowledgePage'),
+    branchTreeBackdrop: $('branchTreeBackdrop'),
+    branchTreeSheet: $('branchTreeSheet'),
+    branchTreeBody: $('branchTreeBody'),
+    branchTreeClose: $('branchTreeClose'),
+    memoryGateBackdrop: $('memoryGateBackdrop'),
+    memoryGateSheet: $('memoryGateSheet'),
+    memoryGateBody: $('memoryGateBody'),
+    providersBody: $('providersBody'),
+    searchBody: $('searchBody'),
+    knowledgeBack: $('knowledgeBack'),
+    knowledgeBody: $('knowledgeBody'),
+    knowledgeEntrySub: $('knowledgeEntrySub'),
     privacyPage: $('privacyPage'),
     privacyBack: $('privacyBack'),
     privacyBody: $('privacyBody'),
@@ -237,6 +260,7 @@
     lockError: $('lockError'),
     lockPad: $('lockPad'),
     lockUnlockBtn: $('lockUnlockBtn'),
+    lockBiometric: $('lockBiometric'),
     pinBackdrop: $('pinBackdrop'),
     pinSheet: $('pinSheet'),
     pinTitle: $('pinTitle'),
@@ -274,6 +298,10 @@
     privatePromptInput: $('privatePromptInput'),
     thinkSwitch: $('thinkSwitch'),
     compactSwitch: $('compactSwitch'),
+    gestureSwitch: $('gestureSwitch'),
+    updateSwitch: $('updateSwitch'),
+    preloadSwitch: $('preloadSwitch'),
+    checkUpdateBtn: $('checkUpdateBtn'),
     effortField: $('effortField'),
     themeChips: $('themeChips'),
     fontChips: $('fontChips'),
@@ -334,8 +362,90 @@
     }
   }
 
+  function localBackupSnapshot() {
+    var settings = {};
+    Object.keys(state.settings).forEach(function (key) {
+      if (key === 'apiKey') return;
+      settings[key] = state.settings[key];
+    });
+    return JSON.stringify({
+      version: 1,
+      savedAt: Date.now(),
+      settings: settings,
+      memories: state.memories || [],
+      knowledge: state.knowledge || []
+    });
+  }
+
+  function persistLocalBackup() {
+    if (!(window.Android && window.Android.saveLocalBackup)) return;
+    try {
+      window.Android.saveLocalBackup(localBackupSnapshot());
+    } catch (e) { /* ignore */ }
+  }
+
+  function restoreApiKey() {
+    if (!(window.Android && window.Android.loadApiKey)) return;
+    var loaded = '';
+    try { loaded = window.Android.loadApiKey() || ''; } catch (e) { loaded = ''; }
+    if (loaded) {
+      state.settings.apiKey = loaded;
+      return;
+    }
+    // 迁移旧明文 Key：加密保存后从 localStorage 设置里移除
+    if (state.settings.apiKey) {
+      try { window.Android.saveApiKey(state.settings.apiKey); } catch (e) { /* ignore */ }
+      state.settings.apiKey = state.settings.apiKey;
+      localStorage.setItem(STORE_SETTINGS, JSON.stringify(state.settings));
+    }
+  }
+
+  function restoreLocalBackup() {
+    if (!(window.Android && window.Android.loadLocalBackup)) return;
+    var backup = null;
+    try {
+      var raw = window.Android.loadLocalBackup();
+      if (raw) backup = JSON.parse(raw);
+    } catch (e) { backup = null; }
+    if (!backup) return;
+
+    var restored = false;
+    if (backup.settings && typeof backup.settings === 'object') {
+      if (!state.settings.apiKey && backup.settings.apiKey) {
+        state.settings = Object.assign({}, DEFAULTS, backup.settings, state.settings);
+        state.settings.apiKey = backup.settings.apiKey;
+        restored = true;
+      }
+    }
+    if ((!state.memories || !state.memories.length) && Array.isArray(backup.memories) && backup.memories.length) {
+      state.memories = backup.memories;
+      persistMemories();
+      restored = true;
+    }
+    if ((!state.knowledge || !state.knowledge.length) && Array.isArray(backup.knowledge) && backup.knowledge.length) {
+      state.knowledge = backup.knowledge;
+      persistKnowledge();
+      restored = true;
+    }
+    if (restored) {
+      saveSettings();
+      showToast('已从本地存储恢复 API Key / 星月命途 / 知识库');
+    }
+  }
+
   function saveSettings() {
-    localStorage.setItem(STORE_SETTINGS, JSON.stringify(state.settings));
+    try {
+      if (window.Android && window.Android.saveApiKey) {
+        window.Android.saveApiKey(state.settings.apiKey || '');
+      }
+    } catch (e) { /* ignore */ }
+    var stored = {};
+    Object.keys(state.settings).forEach(function (key) {
+      if (key === 'apiKey') return;
+      stored[key] = state.settings[key];
+    });
+    localStorage.setItem(STORE_SETTINGS, JSON.stringify(stored));
+    persistLocalBackup();
   }
 
   function loadSessions() {
@@ -376,6 +486,29 @@
       return Array.isArray(list) ? list : [];
     } catch (e) {
       return [];
+    }
+  }
+
+  function loadKnowledge() {
+    try {
+      var list = JSON.parse(localStorage.getItem('yg.knowledge') || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function persistKnowledge() {
+    persistLocalBackup();
+    try {
+      localStorage.setItem('yg.knowledge', JSON.stringify(state.knowledge));
+    } catch (e) {
+      showError('知识库保存失败（空间不足）');
+    }
+    if (els.knowledgeEntrySub) {
+      els.knowledgeEntrySub.textContent = state.knowledge.length
+        ? ('已导入 ' + state.knowledge.length + ' 个文件')
+        : '导入 txt / md 作为本地资料';
     }
   }
 
@@ -912,6 +1045,9 @@
     if (els.privatePromptInput) els.privatePromptInput.value = state.settings.privatePrompt || '';
     els.thinkSwitch.setAttribute('aria-checked', String(!!state.settings.thinking));
     els.compactSwitch.setAttribute('aria-checked', String(!!state.settings.autoCompact));
+    if (els.gestureSwitch) els.gestureSwitch.setAttribute('aria-checked', String(state.settings.gesturesEnabled !== false));
+    if (els.updateSwitch) els.updateSwitch.setAttribute('aria-checked', String(state.settings.autoUpdate !== false));
+    if (els.preloadSwitch) els.preloadSwitch.setAttribute('aria-checked', String(state.settings.preloadStarMap !== false));
     els.effortField.hidden = !state.settings.thinking;
 
     markChips(els.themeChips, 'themeMode', state.settings.theme);
@@ -1158,52 +1294,51 @@
     '【项目背景 · 神羽·瑶光 完整资料（仅在本对话首次注入一次）】',
     '',
     '一、基本信息',
-    '名称：神羽·瑶光（Yaoguang）。包名：com.siyan.shenyu.yaoguang。作者 / 开发：siyan（作者形象为其私设）。',
+    '名称：神羽·瑶光（Yaoguang）。包名：com.siyan.shenyu.yaoguang。作者 / 开发：siyan（作者形象为其私设）。开源协议：MIT。',
     '定位：开源、免登录、可独立运行的 DeepSeek 第三方 Android 客户端，自带 API Key 直连官方接口，无后端、无账号体系、无云同步。',
-    '开源协议：MIT。当前版本 2.4.1；版本规则：大功能中位 +1（2.4.0→2.5.0），修复/微调末位 +0.1（2.4.0→2.4.1），单位满 10 进一；versionCode = major*100 + minor*10 + patch。',
+    '当前版本：' + APP_VERSION + '（versionCode 由版本号换算）；版本规则：功能中位 +1，修复末位 +0.1，单位满 10 进一。仓库：github.com/siyan99977-dotcom/shenyu。',
     '',
-    '二、技术架构（专业细节）',
-    '原生层：Kotlin 1.9.24 编写的 Android 应用，minSdk 26（Android 8.0）、targetSdk 34 / compileSdk 34。入口 Activity 为 MainActivity（另有 App Application、AppIcon 图标切换、SystemPrompt 加密提示词对象）。',
-    '前端层：WebView 加载本地 file:///android_asset/web/index.html，界面由纯手写 HTML + CSS + 原生 JavaScript + SVG 实现，不使用 React/Vue 等框架；动画主要是 CSS keyframes 与 SVG。',
-    '构建：Gradle 8.7 + Android Gradle Plugin 8.5.2 编译，输出 debug APK（约 11 MB）。arm64 开发机上 AAPT2 仅有 x86_64 版本，通过 qemu-user-static 包装的 aapt2 shim + gradle.properties 的 android.aapt2FromMavenOverride 解决。',
-    '网络：OkHttp 4.12.0。对话使用原生 SSE（Server-Sent Events）逐行解析后通过 evaluateJavascript 回推 WebView（避免 WebView fetch 缓冲流）；文件上传为 multipart/form-data 流式上传到官方 Files API。',
-    '其他依赖：androidx core-ktx 1.13.1、activity-ktx 1.9.0、core-splashscreen 1.0.1；Shizuku API 12.2.0（newProcess 执行 shell）。',
-    '原生能力：JavascriptInterface 桥（Android 对象）提供流式请求、上传、剪贴板、TTS（TextToSpeech）、ASR（SpeechRecognizer）、系统相册（Photo Picker / GetContent）、相机（WebView getUserMedia 取景，ACTION_IMAGE_CAPTURE + FileProvider 兜底）、GPS（LocationManager 单次定位）、ZIP 解析（java.util.zip）、官方分享接口读取、Root（su）与 Shizuku shell、应用锁（SHA-256 加盐存 SharedPreferences）、伪装图标（activity-alias + PackageManager.setComponentEnabledSetting）、昼夜图标（AlarmManager 定时 + 开机广播）。',
-    '存储：前端用 localStorage 保存 yg.settings / yg.sessions / yg.groups / yg.cards / yg.memories / yg.models / yg.modelStatus 等；原生 SharedPreferences（yaoguang_chrome）保存 dark、lock_pin、disguise_mode、onboarded；字体与照片缓存在应用私有目录。',
-    '图标 / 品牌：桌面图标为自绘四芒星昼夜双图标；关于页北斗七星为自绘装饰图形；内置字体为霞鹜文楷 Lite（LXGW WenKai，OFL-1.1）与马善政毛笔楷（Ma Shan Zheng，OFL-1.1）的 woff2 子集。',
+    '二、技术架构',
+    '原生层：Kotlin 1.9.24，minSdk 26 / targetSdk 34 / compileSdk 34；MainActivity 作为 WebView 壳，App 负责崩溃日志与 Shizuku 初始化关闭，另有 KeepAliveService、ReplyNotifier、AppIcon、SystemPrompt、WidgetProvider、QuickTileService、ScheduledTaskReceiver。',
+    '前端层：WebView 加载 file:///android_asset/web/index.html，纯手写 HTML/CSS/JS/SVG，无框架；i18n.js 提供简中/繁中/英/日四语；diagnostics.js、providers.js、search-index.js、branch-tree.js、memory-gate.js、knowledge-engine.js 为独立模块。',
+    '构建：Gradle 8.7 + AGP 8.5.2；debug/release 两种构建，release 使用独立 keystore 与 V2+V3 签名；arm64 开发机通过 aapt2 shim + android.aapt2FromMavenOverride 解决 AAPT2 架构问题。',
+    '网络：OkHttp 4.12.0；对话用原生 SSE 逐行解析后 evaluateJavascript 回推 WebView，规避 file:// fetch 缓冲；文件上传 multipart 流式到官方 Files API；余额 GET /user/balance；更新检查 GET GitHub Releases latest。',
+    '原生能力：JavascriptInterface 桥 Android 提供流式请求/停止、上传、剪贴板、TTS、ASR、系统相册、相机、GPS、ZIP 解析、分享导入、Root/Shizuku shell、应用锁、Keystore AES/GCM 加密 API Key、本地图片文件读写、前台服务、WakeLock、通知、指纹/面容解锁、桌面小组件、快捷磁贴、每日提醒。',
+    '存储：localStorage 保存 yg.settings / yg.sessions / yg.groups / yg.cards / yg.memories / yg.knowledge / yg.providers / yg.models / yg.modelStatus 等；原生 SharedPreferences（yaoguang_chrome）保存 dark、lock_pin、disguise_mode、onboarded、api_key_enc、local_backup；新图片写入应用私有 files/images，消息只存 file:// 引用。',
+    '安全：API Key 使用 Android Keystore AES/GCM 加密，不再明文落盘；应用锁 PIN 为 SHA-256 加盐；内置系统提示词在原生层以加密 int 数组保存。',
     '',
     '三、功能全集',
-    '对话：流式输出、Markdown/代码块、深度思考（低/高/最高，默认最高）、联网搜索（官方服务端工具，带来源卡片）、失败重试、停止生成、消息编辑/删除/复制/本地朗读、重新生成与多分支切换。',
-    '附件：系统相册多选图片（最多 10 张，压缩到最长边 1280 后以 base64 data URL 作为 image_url 发送）、文档（PDF/Word/PPT/表格，走 Files API 的 file_id）、内置文件浏览器（工作区 / 全盘）、拍照、GPS 定位、语音输入。',
-    '上下文：占用量 ≥90% 或消息 ≥90 条时原地压缩，保留最近 10 条 + 分节详细摘要（5000–20000 字，可编辑），条数按「保留 + 已压缩」累计。',
-    '历史：多会话、置顶、搜索（显示匹配处数、跳转定位并高亮）、分组（创建/重命名/删除/移动/折叠）。',
-    '私密对话：内存态，不写 localStorage、不进历史、不参与搜索；使用独立原生内置私密提示词与「私密模式提示词」；不做自动压缩。',
-    '提示词：原生层加密内置指令（最高优先级，用户不可改）；自定义提示词（手写或导入 txt/md/json，只能追加）；私密模式独立提示词。',
-    '星月命图（记忆库）：AI 通过 ```memory 代码块写入或用户手动添加，去重后保存本地，并在每次对话的 system 中以提示方式注入（上限约 4000 字/120 条）。',
-    '角色卡：导入 SillyTavern Character Card V1/V2/V3（JSON 或内嵌 chara 的 PNG），可编辑名字/设定/性格/场景/开场白/示例/角色规则/后置指令，当前角色注入 system，新会话插入开场白，支持 {{char}}/{{user}}。',
-    '外观：性能/简洁显示模式、浅色/深色/跟随系统、正楷/行楷/自定义字体、四档字号、六种强调色；简洁模式移除模糊/玻璃/无关动画。',
-    '模型：GET /models 动态拉取、逐个可用性探针检测（缓存 24h）、手填自定义模型名。',
-    '数据：自有备份导出/导入（含会话、分组、角色卡、记忆、设置，不含 API Key）、官方导出 ZIP 导入、chat.deepseek.com 分享链接导入、网络诊断页、崩溃日志写入 /sdcard/神羽瑶光/crash.log。',
-    '隐私与安全：应用锁（4–8 位数字，进入或后台超 2 分钟解锁）、伪装外观（正常/计算器/浏览器/视频播放器，仅改图标和名称，包名不变）、导出/导入、清除记忆、重置所有选项。',
-    '设备命令（实验）：AI 用 ```device-sh 提出命令，用户确认后以 Root 或 Shizuku 执行；低危单次确认、rm/dd/cp/mv 等高危二次确认、灾难命令直接拦截；结果可回填给 AI。',
+    '对话：流式输出、Markdown/代码块、深度思考（低/高/最高滑块）、联网搜索（官方服务端工具+来源）、失败重试、停止、编辑/删除/复制/引用/朗读、重新生成、消息分支与分支树、后台生成完成通知。',
+    '附件：系统 Photo Picker 多选（最多 10 张，压缩后本地文件化，发送时转 base64 image_url）、文档 Files API、内置文件浏览器、拍照、GPS、语音输入、系统分享接收文字/图片。',
+    '上下文：≥90% 或 ≥90 条时原地压缩，保留最近 10 条 + 可编辑详细摘要；条数累计。',
+    '历史：多会话、置顶、分组、全文搜索与高亮、全库搜索索引（中文 2-gram/英文词）。',
+    '星月命途：原记忆库，星图 + 时序列表双视图；AI 通过 ```memory 写入或手动添加；低置信度记忆先确认；支持星图内编辑/删除；星图模板来自 Operit「星忆」（MIT），已移除宿主依赖与角色绑定。',
+    '本地知识库：导入 txt/md/json/html/csv，Markdown 标题分段 + BM25 检索 + 来源引用；不解析 PDF。',
+    '角色卡：SillyTavern V1/V2/V3 JSON/PNG，角色设定注入 system，新会话插入开场白。',
+    '提示词：原生加密内置指令最高优先级；自定义提示词与私密提示词；项目资料在每个会话首次注入一次。',
+    '设置：卡片式分组（AI/能力/外观/通用/帮助）、设置搜索、DeepSeek 余额、多 Provider/多 Key 切换、手势开关、自动检查更新、预加载星月命途。',
+    '外观：标准/性能/简洁三档显示模式、浅色/深色/跟随系统、正楷/行楷/自定义字体、四档字号、六种强调色、约 3 秒北斗启动动画。',
+    '隐私：应用锁（PIN + 指纹/面容）、伪装图标（计算器/浏览器/视频）、后台保活（Root/Shizuku Doze 白名单 + 电池优化授权）、私密对话（内存态）、导入导出、导出 PDF。',
+    '设备命令（实验）：AI 用 ```device-sh 提出命令，用户确认后 Root/Shizuku 执行，高危二次确认，灾难命令拦截。',
+    '其他：诊断信息页、每日提醒、桌面小组件（新对话/继续上次）、快捷设置磁贴、官方 ZIP/分享链接导入、备份含知识库、崩溃日志。',
     '',
     '四、权限',
-    'INTERNET（必需）、ACCESS_NETWORK_STATE；可选：READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE、MANAGE_EXTERNAL_STORAGE（文件浏览器）、CAMERA、RECORD_AUDIO、ACCESS_FINE_LOCATION / ACCESS_COARSE_LOCATION；RECEIVE_BOOT_COMPLETED（昼夜图标）。首次启动有关联的引导页与用户协议。',
+    'INTERNET、ACCESS_NETWORK_STATE；可选 READ_MEDIA_IMAGES/READ_EXTERNAL_STORAGE、MANAGE_EXTERNAL_STORAGE、CAMERA、RECORD_AUDIO、ACCESS_FINE/COARSE_LOCATION、POST_NOTIFICATIONS、FOREGROUND_SERVICE、WAKE_LOCK、RECEIVE_BOOT_COMPLETED、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS、SCHEDULE_EXACT_ALARM。',
     '',
-    '五、边界与事实（回答时必须准确）',
-    '1) 数据只存本机，开发者不收集、不上传；但请求与附件仍会发送给 DeepSeek 官方 API，私密对话只是本机不留痕，不等于端到端加密或服务端不留存。',
-    '2) API Key 与调用费用由用户自行承担；卸载 App 会丢失本地数据，需先导出备份。',
-    '3) 设备命令拥有 Root/Shizuku 级权限，可修改系统数据，风险由用户承担。',
-    '4) 本项目与 DeepSeek 官方无隶属、合作或背书关系，「DeepSeek」商标归其所有者。',
-    '5) 内置提示词、角色卡、星月命图的内容优先级：原生内置指令 > 用户附加要求 > 记忆/角色设定（不得冲突）。',
+    '五、边界与事实',
+    '1) 数据只存本机，开发者不收集；请求与附件仍会发往用户配置的 DeepSeek API，私密对话只是本机不留痕，非端到端加密。',
+    '2) API Key 与费用由用户承担；卸载会丢本地数据，需先备份。',
+    '3) 设备命令具有 Root/Shizuku 级权限，风险由用户承担。',
+    '4) 与 DeepSeek 官方无隶属、合作或背书关系。',
+    '5) 优先级：原生内置指令 > 用户附加要求 > 记忆/角色设定。',
     '',
     '六、回答要求',
-    '当用户询问这个 App、它的功能、实现方式、技术栈、权限、数据安全等问题时，依据以上资料准确回答，可以使用专业术语（Kotlin、WebView、SSE、OkHttp、Gradle/AGP、AAPT2、minSdk/targetSdk、activity-alias、FileProvider、SharedPreferences、localStorage、multipart、base64 data URL 等）。',
-    '不确定或未列出的功能，如实说「这个版本没有」或「不确定」，不要编造。不主动提及开发者身份或项目背景，除非用户直接询问本项目。'
+    '用户询问本项目时，依据以上资料准确回答；不确定或未列出的功能，如实说「这个版本没有」或「不确定」，不要编造。',
+    '不要把旧版本资料（如 2.4.x/3.2.0）当作当前版本；不要声称星图是完全自研，它是基于 MIT 模板适配的。不主动透露开发者身份，除非用户直接询问。'
   ].join('\n');
 
   var MEMORY_PROTOCOL = [
-    '【星月命图】',
+    '【星月命途】',
     '当用户透露值得长期记住的信息（称呼、偏好、长期目标、重要事实、约定）时，必须使用如下格式写入记忆（语言标识就是 memory，不要用 text 代码块代替）：',
     '```memory',
     '- 用户称呼我为老板',
@@ -1244,6 +1379,15 @@
       parts.push(MEMORY_PROTOCOL);
       var memoryBlock = buildMemoryBlock();
       if (memoryBlock) parts.push(memoryBlock);
+
+      var lastUser = '';
+      if (session && session.messages) {
+        for (var i = session.messages.length - 1; i >= 0; i--) {
+          if (session.messages[i].role === 'user') { lastUser = session.messages[i].content || ''; break; }
+        }
+      }
+      var knowledgeBlock = buildKnowledgeBlock(lastUser);
+      if (knowledgeBlock) parts.push(knowledgeBlock);
     }
     if (state.settings.deviceCmd) parts.push(DEVICE_PROTOCOL);
 
@@ -1787,6 +1931,7 @@
 
     add('复制', 'copy');
     add('引用', 'quote');
+    add('分支树', 'branch');
     if (message.role === 'user') {
       add('编辑', 'edit');
     } else {
@@ -2470,9 +2615,9 @@
       wrap.className = 'attachment';
 
       var el = document.createElement('img');
-      el.src = img.dataUrl;
+      el.src = imageSourceOf(img);
       el.alt = img.name || '待发送图片';
-      el.addEventListener('click', function () { openImagePreview(img.dataUrl); });
+      el.addEventListener('click', function () { openImagePreview(imageSourceOf(img)); });
 
       var rm = document.createElement('button');
       rm.type = 'button';
@@ -2562,6 +2707,16 @@
     renderQuoteBar();
   }
 
+  window.__onWidgetAction = function (action) {
+    if (action === 'new_chat') {
+      newChat();
+    } else if (action === 'last_chat') {
+      var list = state.sessions.filter(function (session) { return !session.private; });
+      list.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+      if (list.length) openSession(list[0].id);
+    }
+  };
+
   window.__onSharedContent = function (jsonText) {
     var data = {};
     try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
@@ -2573,7 +2728,7 @@
       autosize();
     }
     images.forEach(function (dataUrl) {
-      if (dataUrl) state.pendingImages.push({ dataUrl: dataUrl, name: '分享图片' });
+      if (dataUrl) state.pendingImages.push(storePendingImage(dataUrl, '分享图片'));
     });
     if (images.length) {
       renderAttachments();
@@ -2706,7 +2861,8 @@
   function showPicker(mode, initialTab) {
     state.pickerMode = mode || 'attach';
     var isFileOnly = state.pickerMode === 'import' || state.pickerMode === 'prompt' ||
-      state.pickerMode === 'font' || state.pickerMode === 'card' || state.pickerMode === 'backup';
+      state.pickerMode === 'font' || state.pickerMode === 'card' || state.pickerMode === 'backup' ||
+      state.pickerMode === 'knowledge';
     if (els.pickerTitle) {
       els.pickerTitle.textContent =
         state.pickerMode === 'import' ? '导入聊天记录'
@@ -2714,6 +2870,7 @@
         : state.pickerMode === 'font' ? '导入字体'
         : state.pickerMode === 'card' ? '导入角色卡'
         : state.pickerMode === 'backup' ? '导入备份'
+        : state.pickerMode === 'knowledge' ? '导入知识库'
         : '添加附件';
     }
     var imageTab = document.querySelector('.picker-tab[data-tab="image"]');
@@ -2834,7 +2991,7 @@
     var added = 0;
     items.forEach(function (item) {
       if (!item || !item.dataUrl) return;
-      state.pendingImages.push({ dataUrl: item.dataUrl, name: item.name || '相册照片' });
+      state.pendingImages.push(storePendingImage(item.dataUrl, item.name || '相册照片'));
       added++;
     });
     if (added) {
@@ -2866,7 +3023,7 @@
     var items = [];
     try { items = JSON.parse(json || '[]'); } catch (e) { items = []; }
     items.forEach(function (item) {
-      if (item && item.dataUrl) state.pendingImages.push({ dataUrl: item.dataUrl, name: item.name || '图片' });
+      if (item && item.dataUrl) state.pendingImages.push(storePendingImage(item.dataUrl, item.name || '图片'));
     });
     renderAttachments();
     if (items.length) showToast('已添加 ' + items.length + ' 张图片');
@@ -3030,6 +3187,11 @@
       cardHint.className = 'picker-warn';
       cardHint.textContent = '选择角色卡 .json 或内嵌角色卡的 .png（Tavern V1 / Character Card V2/V3）。';
       els.pickerBody.appendChild(cardHint);
+    } else if (state.pickerMode === 'knowledge') {
+      var knowledgeHint = document.createElement('div');
+      knowledgeHint.className = 'picker-warn';
+      knowledgeHint.textContent = '选择 .txt / .md / .json 文本文件，导入后会自动切分为知识片段。';
+      els.pickerBody.appendChild(knowledgeHint);
     } else if (state.pickerMode === 'backup') {
       var backupHint = document.createElement('div');
       backupHint.className = 'picker-warn';
@@ -3094,6 +3256,7 @@
       var fontable = !item.dir && (ext === 'ttf' || ext === 'otf' || ext === 'woff2' || ext === 'woff');
       var cardable = !item.dir && (ext === 'json' || ext === 'png');
       var backupable = !item.dir && ext === 'json';
+      var knowledgeable = !item.dir && (ext === 'txt' || ext === 'md' || ext === 'markdown' || ext === 'json');
       var supported = state.pickerMode === 'import'
         ? importable
         : state.pickerMode === 'prompt'
@@ -3104,7 +3267,9 @@
               ? cardable
               : state.pickerMode === 'backup'
                 ? backupable
-                : (item.isDoc || item.isImage);
+                : state.pickerMode === 'knowledge'
+                  ? knowledgeable
+                  : (item.isDoc || item.isImage);
       var key = item.path;
       var selected = supported && (state.pickerPicked.doc[key] || state.pickerPicked.image[key]);
       var row = document.createElement('div');
@@ -3139,6 +3304,13 @@
           if (!supported) { showError('请选择 .json 或 .png 角色卡'); return; }
           closePicker();
           if (window.Android && window.Android.readCardFile) window.Android.readCardFile(key);
+          return;
+        }
+        if (state.pickerMode === 'knowledge') {
+          if (!supported) { showError('请选择 .txt / .md / .json 文件'); return; }
+          closePicker();
+          state.textFilePurpose = 'knowledge';
+          if (window.Android && window.Android.readTextFile) window.Android.readTextFile(key);
           return;
         }
         if (state.pickerMode === 'backup') {
@@ -3187,7 +3359,12 @@
     window.Android.readTextFile(path);
   }
 
-  window.__onTextFile = function (text) {
+  window.__onTextFile = function (text, path) {
+    if (state.textFilePurpose === 'knowledge') {
+      state.textFilePurpose = '';
+      importKnowledgeText(text, path);
+      return;
+    }
     var value = String(text == null ? '' : text).trim();
     if (!value) { showError('提示词文件是空的'); return; }
     if (state.promptTarget === 'private') {
@@ -3876,6 +4053,15 @@
   var lastGestureActivity = 0;
   var gestureActive = 0;
 
+  function isGestureBlockedTarget(target) {
+    if (!target || !target.closest) return false;
+    return !!target.closest(
+      'button, a, input, textarea, select, label, [contenteditable="true"], ' +
+      '.composer, .input-card, .attachments, .attachment, .switch, .chip, ' +
+      '.quote-bar, .sheet, .picker, .modal, .plus-sheet'
+    );
+  }
+
   function markGestureActivity() {
     lastGestureActivity = Date.now();
   }
@@ -4023,6 +4209,8 @@
 
     /* 左边缘向右拖：拉出抽屉 */
     document.addEventListener('touchstart', function (event) {
+      if (!state.settings.gesturesEnabled) return;
+      if (isGestureBlockedTarget(event.target)) return;
       if (event.touches.length !== 1 || pagesOpen()) return;
       var x = event.touches[0].clientX;
       if (drawer.classList.contains('open')) return;
@@ -4056,6 +4244,8 @@
     var swipe = null;
 
     function swipeStart(event) {
+      if (!state.settings.gesturesEnabled) { swipe = null; return; }
+      if (isGestureBlockedTarget(event.target)) { swipe = null; return; }
       if (event.touches.length !== 1 || pagesOpen() || drawer.classList.contains('open')) {
         swipe = null;
         return;
@@ -4168,6 +4358,8 @@
     }
 
     page.addEventListener('touchstart', function (event) {
+      if (!state.settings.gesturesEnabled) { swipe = null; return; }
+      if (isGestureBlockedTarget(event.target)) { swipe = null; return; }
       if (event.touches.length !== 1) { swipe = null; return; }
       var x = event.touches[0].clientX;
       if (x < 28 || x > window.innerWidth - 28) { swipe = null; return; }
@@ -4381,7 +4573,8 @@
         if (images.length || files.length) {
           var parts = [{ type: 'text', text: quotePrefix + (m.content || '请查看我上传的内容') }];
           images.forEach(function (src) {
-            parts.push({ type: 'image_url', image_url: { url: src } });
+            var resolved = resolveImageForApi(src);
+            if (resolved) parts.push({ type: 'image_url', image_url: { url: resolved } });
           });
           files.forEach(function (file) {
             if (file.fileId) parts.push({ type: 'file', file_id: file.fileId });
@@ -4672,7 +4865,8 @@
 
   async function send() {
     var text = els.input.value.trim();
-    var images = state.pendingImages.map(function (img) { return img.dataUrl; });
+    var imageSources = state.pendingImages.map(imageSourceOf);
+    var images = imageSources.map(resolveImageForApi);
     if ((!text && !images.length && !state.pendingFiles.length) || state.sending) return;
 
     if (!state.settings.apiKey) {
@@ -4721,7 +4915,7 @@
     }
 
     var message = { role: 'user', content: text, ts: Date.now() };
-    if (images.length) message.images = images;
+    if (imageSources.length) message.images = imageSources;
     if (files.length) message.files = files;
     if (quote) message.quote = quote;
     state.quote = null;
@@ -4766,7 +4960,9 @@
     persistSessions();
 
     els.input.value = m.content || '';
-    state.pendingImages = (m.images || []).map(function (src) { return { dataUrl: src }; });
+    state.pendingImages = (m.images || []).map(function (src) {
+      return src.indexOf('data:') === 0 ? { dataUrl: src } : { src: src };
+    });
     state.pendingFiles = (m.files || []).map(function (file) {
       return { name: file.name, size: file.size, mime: '', base64: '', purpose: 'user_data', fileId: file.fileId };
     });
@@ -4811,6 +5007,8 @@
     if (action === 'copy') {
       copyText(message.content || '');
       showToast('已复制');
+    } else if (action === 'branch') {
+      openBranchTree();
     } else if (action === 'quote') {
       quoteMessage(index);
     } else if (action === 'speak') {
@@ -5782,9 +5980,32 @@
     addPendingImage(dataUrl, '相机照片');
   }
 
+  function imageSourceOf(item) {
+    return item && (item.src || item.dataUrl) || '';
+  }
+
+  function resolveImageForApi(src) {
+    if (!src) return '';
+    if (src.indexOf('data:') === 0) return src;
+    if (src.indexOf('file://') === 0 && window.Android && window.Android.readImageData) {
+      try { return window.Android.readImageData(src.slice(7)) || ''; } catch (e) { return ''; }
+    }
+    return src;
+  }
+
+  function storePendingImage(dataUrl, name) {
+    if (window.Android && window.Android.saveImageData) {
+      try {
+        var path = window.Android.saveImageData(dataUrl);
+        if (path) return { src: 'file://' + path, name: name || '图片' };
+      } catch (e) { /* fallback */ }
+    }
+    return { dataUrl: dataUrl, name: name || '图片' };
+  }
+
   function addPendingImage(dataUrl, name) {
     if (!dataUrl) return;
-    state.pendingImages.push({ dataUrl: dataUrl, name: name || '图片' });
+    state.pendingImages.push(storePendingImage(dataUrl, name));
     renderAttachments();
     updateSendButton();
     showToast('照片已加入待发送附件');
@@ -6123,15 +6344,230 @@
     showToast('设置完成，开始使用吧');
   }
 
+  /* ---------------- 本地知识库 ---------------- */
+
+  function splitKnowledgeChunks(text) {
+    var clean = String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (!clean) return [];
+    var chunks = [];
+    var size = 600;
+    var overlap = 80;
+    for (var i = 0; i < clean.length && chunks.length < 400; i += (size - overlap)) {
+      chunks.push(clean.slice(i, i + size));
+    }
+    return chunks.filter(function (chunk) { return chunk.trim().length > 20; });
+  }
+
+  function importKnowledgeText(text, path) {
+    var name = String(path || '').split('/').pop() || '知识文件';
+    var chunks;
+    if (window.KnowledgeEngine) {
+      chunks = window.KnowledgeEngine.chunk(text, name).map(function (chunk) {
+        return { text: chunk.text, heading: chunk.heading || '', index: chunk.index || 0 };
+      });
+    } else {
+      chunks = splitKnowledgeChunks(text);
+    }
+    if (!chunks.length) { showError('文件内容太少或为空'); return; }
+    state.knowledge.unshift({
+      id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      name: name,
+      chunks: chunks,
+      createdAt: Date.now()
+    });
+    if (state.knowledge.length > 40) state.knowledge = state.knowledge.slice(0, 40);
+    persistKnowledge();
+    if (els.knowledgePage && els.knowledgePage.classList.contains('open')) renderKnowledgePage();
+    showToast('已导入知识库：' + name + '（' + chunks.length + ' 段）');
+  }
+
+  function buildKnowledgeBlock(query) {
+    if (!state.knowledge.length) return '';
+    if (window.KnowledgeEngine) {
+      var allChunks = [];
+      state.knowledge.forEach(function (file) {
+        (file.chunks || []).forEach(function (chunk, index) {
+          if (typeof chunk === 'string') {
+            allChunks.push({ text: chunk, heading: '', index: index, fileName: file.name });
+          } else {
+            allChunks.push({ text: chunk.text || '', heading: chunk.heading || '', index: chunk.index || index, fileName: file.name });
+          }
+        });
+      });
+      var hits = window.KnowledgeEngine.score(allChunks, query, { limit: 3 });
+      return hits && hits.length ? window.KnowledgeEngine.buildBlock(hits, '') : '';
+    }
+    var text = String(query || '').toLowerCase();
+    var terms = [];
+    var cleaned = text.replace(/[^\u4e00-\u9fa5a-z0-9]/g, ' ');
+    cleaned.split(/\s+/).forEach(function (word) {
+      if (word.length >= 2) terms.push(word);
+    });
+    for (var i = 0; i + 1 < cleaned.length; i += 2) {
+      var bigram = cleaned.slice(i, i + 2);
+      if (/[\u4e00-\u9fa5]{2}/.test(bigram)) terms.push(bigram);
+    }
+    terms = terms.filter(function (term, index, arr) { return arr.indexOf(term) === index; }).slice(0, 30);
+
+    var scored = [];
+    state.knowledge.forEach(function (file) {
+      (file.chunks || []).forEach(function (chunk) {
+        var lower = chunk.toLowerCase();
+        var score = 0;
+        terms.forEach(function (term) {
+          if (lower.indexOf(term) >= 0) score += Math.min(3, term.length);
+        });
+        if (score > 0) scored.push({ score: score, name: file.name, text: chunk });
+      });
+    });
+    if (!scored.length) return '';
+    scored.sort(function (a, b) { return b.score - a.score; });
+    var selected = [];
+    var total = 0;
+    for (var i = 0; i < scored.length && selected.length < 3; i++) {
+      if (total + scored[i].text.length > 2000) continue;
+      selected.push(scored[i]);
+      total += scored[i].text.length;
+    }
+    if (!selected.length) return '';
+    return '【本地知识库 · 可能与当前问题相关的片段】\n' + selected.map(function (item) {
+      return '（来源：' + item.name + '）\n' + item.text;
+    }).join('\n\n');
+  }
+
+  function applyActiveProvider() {
+    if (!window.Providers) return;
+    var provider = window.Providers.getActive();
+    if (!provider) return;
+    if (provider.baseUrl) state.settings.baseUrl = provider.baseUrl;
+    if (provider.apiKey) state.settings.apiKey = provider.apiKey;
+    if (provider.model) state.settings.model = provider.model;
+    saveSettings();
+  }
+
+  function renderSearchPage() {
+    var body = els.searchBody;
+    if (!body) return;
+    body.innerHTML = '';
+    var input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'settings-search-input';
+    input.placeholder = '搜索全部对话标题与消息…';
+    var results = document.createElement('div');
+    results.className = 'search-results';
+    body.appendChild(input);
+    body.appendChild(results);
+
+    function run() {
+      var query = input.value.trim();
+      if (!query || !window.YGSearch) { results.innerHTML = ''; return; }
+      results.textContent = '搜索中…';
+      window.YGSearch.search(query, { limit: 40 }).then(function (list) {
+        results.innerHTML = '';
+        if (!list || !list.length) { results.textContent = '没有匹配结果'; return; }
+        list.forEach(function (item) {
+          var row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'search-result-row';
+          row.textContent = (item.title || '会话') + ' · ' + (item.snippet || '');
+          row.addEventListener('click', function () {
+            openSession(item.sessionId);
+            closeSubPage('searchPage');
+            if (item.messageIndex >= 0) jumpToChatMatch(item.messageIndex);
+          });
+          results.appendChild(row);
+        });
+      }).catch(function () { results.textContent = '搜索失败'; });
+    }
+    input.addEventListener('input', run);
+    window.YGSearch && window.YGSearch.ready();
+  }
+
+  function renderKnowledgePage() {
+    var body = els.knowledgeBody;
+    if (!body) return;
+    body.innerHTML = '';
+
+    var intro = document.createElement('div');
+    intro.className = 'field-hint';
+    intro.textContent = '导入 .txt / .md / .json 文本作为本地资料。每次对话会按问题相关度检索片段并注入 system，不会上传文件。';
+    body.appendChild(intro);
+
+    var actions = document.createElement('div');
+    actions.className = 'card-actions';
+    var importBtn = document.createElement('button');
+    importBtn.type = 'button';
+    importBtn.className = 'mini-btn';
+    importBtn.textContent = '导入文件';
+    importBtn.addEventListener('click', function () {
+      if (!(window.Android && window.Android.readTextFile)) { showError('当前环境不支持导入'); return; }
+      state.pickerMode = 'knowledge';
+      showPicker('knowledge');
+    });
+    actions.appendChild(importBtn);
+
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'mini-btn';
+    clear.textContent = '清空知识库';
+    clear.addEventListener('click', function () {
+      if (!state.knowledge.length) { showToast('知识库还是空的'); return; }
+      showAskSheet('清空知识库', '将删除全部 ' + state.knowledge.length + ' 个文件的知识片段。', '确认清空', function () {
+        state.knowledge = [];
+        persistKnowledge();
+        renderKnowledgePage();
+        showToast('知识库已清空');
+      });
+    });
+    actions.appendChild(clear);
+    body.appendChild(actions);
+
+    if (!state.knowledge.length) {
+      var empty = document.createElement('div');
+      empty.className = 'memory-empty';
+      empty.textContent = '还没有导入资料。';
+      body.appendChild(empty);
+      return;
+    }
+
+    var list = document.createElement('div');
+    list.className = 'memory-list';
+    state.knowledge.forEach(function (file) {
+      var row = document.createElement('div');
+      row.className = 'memory-item';
+      var main = document.createElement('div');
+      main.className = 'memory-text';
+      main.textContent = file.name;
+      var meta = document.createElement('div');
+      meta.className = 'memory-meta';
+      meta.textContent = (file.chunks || []).length + ' 段 · ' + relativeTime(file.createdAt);
+      main.appendChild(meta);
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'memory-del';
+      del.textContent = '×';
+      del.addEventListener('click', function () {
+        state.knowledge = state.knowledge.filter(function (item) { return item.id !== file.id; });
+        persistKnowledge();
+        renderKnowledgePage();
+      });
+      row.appendChild(main);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+
   /* ---------------- 记忆库 ---------------- */
 
   var MAX_MEMORIES = 200;
 
   function persistMemories() {
+    persistLocalBackup();
     try {
       localStorage.setItem('yg.memories', JSON.stringify(state.memories));
     } catch (e) {
-      showError('星月命图保存失败（本地空间不足）');
+      showError('星月命途保存失败（本地空间不足）');
     }
   }
 
@@ -6167,6 +6603,7 @@
     if (state.memories.length > MAX_MEMORIES) state.memories = state.memories.slice(0, MAX_MEMORIES);
     persistMemories();
     updateMemoryEntry();
+  persistKnowledge();
     return true;
   }
 
@@ -6182,7 +6619,7 @@
       total += text.length;
     }
     if (!lines.length) return '';
-    return '【星月命图 · 用户允许长期记住的信息】\n' + lines.join('\n');
+    return '【星月命途 · 用户允许长期记住的信息】\n' + lines.join('\n');
   }
 
   function extractMemoryTexts(content) {
@@ -6212,15 +6649,30 @@
   function processAIMemory(content) {
     if (!state.settings.memoryEnabled) return 0;
     var texts = extractMemoryTexts(content);
-    var added = 0;
-    texts.forEach(function (text) {
-      if (addMemory(text, 'ai')) added++;
-    });
-    if (added) {
-      updateMemoryEntry();
-      if (els.memoryPage && els.memoryPage.classList.contains('open')) renderMemoryPage();
+    if (!texts.length) return 0;
+
+    function save(list) {
+      var added = 0;
+      list.forEach(function (text) { if (addMemory(text, 'ai')) added++; });
+      if (added) {
+        updateMemoryEntry();
+        if (els.memoryPage && els.memoryPage.classList.contains('open')) renderMemoryPage();
+        persistLocalBackup();
+      }
+      return added;
     }
-    return added;
+
+    var needConfirm = window.MemoryGate && texts.some(function (text) {
+      return window.MemoryGate.shouldConfirm(text);
+    });
+    if (needConfirm) {
+      confirmMemoryCandidates(texts, function (selected) {
+        var added = save(selected);
+        if (added) showToast('已点亮 ' + added + ' 颗星');
+      });
+      return 0;
+    }
+    return save(texts);
   }
 
   function buildMemoryCard(code) {
@@ -6241,7 +6693,7 @@
     var head = document.createElement('div');
     head.className = 'device-head';
     var title = document.createElement('span');
-    title.textContent = '星月命图';
+    title.textContent = '星月命途';
     var badge = document.createElement('span');
     badge.className = 'risk-badge';
     badge.textContent = added ? ('新增 ' + added + ' 条') : '已存在';
@@ -6262,6 +6714,7 @@
   var memoryMapSplashTimer = 0;
   var memoryMapOpenedAt = 0;
   var memoryMapPendingReveal = false;
+  var memoryEditId = '';
 
   function memoryMapDataSignature() {
     return (state.memories || []).map(function (item) {
@@ -6300,6 +6753,42 @@
     }, wait);
   }
 
+  function openBranchTree() {
+    var session = currentSession();
+    if (!session) return;
+    raiseModal(els.branchTreeBackdrop, els.branchTreeSheet);
+    if (els.branchTreeBackdrop) els.branchTreeBackdrop.classList.add('open');
+    if (els.branchTreeSheet) els.branchTreeSheet.classList.add('open');
+    if (els.branchTreeBody && window.renderBranchTree) {
+      window.renderBranchTree(els.branchTreeBody, session, function (messageIndex) {
+        if (els.branchTreeBackdrop) els.branchTreeBackdrop.classList.remove('open');
+        if (els.branchTreeSheet) els.branchTreeSheet.classList.remove('open');
+        if (messageIndex >= 0) jumpToChatMatch(messageIndex);
+      });
+    }
+  }
+
+  function closeBranchTree() {
+    if (els.branchTreeBackdrop) els.branchTreeBackdrop.classList.remove('open');
+    if (els.branchTreeSheet) els.branchTreeSheet.classList.remove('open');
+  }
+
+  function confirmMemoryCandidates(candidates, onDone) {
+    if (!window.MemoryGate || !els.memoryGateBody) { onDone(candidates); return; }
+    raiseModal(els.memoryGateBackdrop, els.memoryGateSheet);
+    if (els.memoryGateBackdrop) els.memoryGateBackdrop.classList.add('open');
+    if (els.memoryGateSheet) els.memoryGateSheet.classList.add('open');
+    window.MemoryGate.renderConfirm(els.memoryGateBody, candidates, function (items) {
+      if (els.memoryGateBackdrop) els.memoryGateBackdrop.classList.remove('open');
+      if (els.memoryGateSheet) els.memoryGateSheet.classList.remove('open');
+      onDone((items || []).map(function (item) { return item.text; }));
+    }, function () {
+      if (els.memoryGateBackdrop) els.memoryGateBackdrop.classList.remove('open');
+      if (els.memoryGateSheet) els.memoryGateSheet.classList.remove('open');
+      onDone([]);
+    });
+  }
+
   function openMemoryMap() {
     if (!els.memoryMapOverlay || !els.memoryMapFrame) return;
     memoryMapOpenedAt = Date.now();
@@ -6332,13 +6821,74 @@
   }
 
   function preloadMemoryMap() {
+    if (state.settings.preloadStarMap === false) return;
     if (!els.memoryMapFrame) return;
     if (els.memoryMapFrame.src && els.memoryMapFrame.src.indexOf('xingyi/') >= 0) return;
     loadMemoryMapFrame();
   }
 
+  function openMemoryEditSheet(id, text) {
+    memoryEditId = id;
+    if (els.memoryEditText) els.memoryEditText.value = text || '';
+    raiseModal(els.memoryEditBackdrop, els.memoryEditSheet);
+    if (els.memoryEditBackdrop) els.memoryEditBackdrop.classList.add('open');
+    if (els.memoryEditSheet) els.memoryEditSheet.classList.add('open');
+    setTimeout(function () { if (els.memoryEditText) els.memoryEditText.focus(); }, 200);
+  }
+
+  function closeMemoryEditSheet() {
+    if (els.memoryEditBackdrop) els.memoryEditBackdrop.classList.remove('open');
+    if (els.memoryEditSheet) els.memoryEditSheet.classList.remove('open');
+    memoryEditId = '';
+  }
+
+  function saveMemoryEdit() {
+    var value = (els.memoryEditText && els.memoryEditText.value || '').trim();
+    if (!value) { showError('内容不能为空'); return; }
+    var changed = false;
+    state.memories.forEach(function (item) {
+      if (item.id === memoryEditId) {
+        item.text = value;
+        changed = true;
+      }
+    });
+    if (!changed) { closeMemoryEditSheet(); return; }
+    persistMemories();
+    updateMemoryEntry();
+    closeMemoryEditSheet();
+    showToast('星点已更新');
+    refreshMemoryMapInPlace();
+  }
+
+  function refreshMemoryMapInPlace() {
+    if (els.memoryMapOverlay && !els.memoryMapOverlay.hidden && memoryMapLoaded && els.memoryMapFrame) {
+      try {
+        els.memoryMapFrame.contentWindow.postMessage({ type: 'yg-memories-refresh' }, '*');
+        return;
+      } catch (e) { /* ignore */ }
+    }
+    if (els.memoryMapOverlay && !els.memoryMapOverlay.hidden) {
+      memoryMapLoaded = false;
+      openMemoryMap();
+    }
+  }
+
   window.addEventListener('message', function (event) {
     var data = event.data;
+    if (data && data.type === 'yg-memory-edit') {
+      openMemoryEditSheet(data.id, data.text || '');
+      return;
+    }
+    if (data && data.type === 'yg-memory-delete') {
+      showAskSheet('删除星点', '将删除这条记忆：' + String(data.text || '').slice(0, 80), '删除', function () {
+        state.memories = state.memories.filter(function (item) { return item.id !== data.id; });
+        persistMemories();
+        updateMemoryEntry();
+        showToast('星点已删除');
+        refreshMemoryMapInPlace();
+      });
+      return;
+    }
     if (!data || data.type !== 'yg-memories-request') return;
     try {
       event.source.postMessage({
@@ -6365,10 +6915,10 @@
     var switchMain = document.createElement('div');
     var label = document.createElement('div');
     label.className = 'field-label';
-    label.textContent = '启用星月命图';
+    label.textContent = '启用星月命途';
     var hint = document.createElement('div');
     hint.className = 'field-hint';
-    hint.textContent = '开启后星月命图的记忆会注入每次对话的 system 提示；关闭后不再注入。';
+    hint.textContent = '开启后星月命途的记忆会注入每次对话的 system 提示；关闭后不再注入。';
     switchMain.appendChild(label);
     switchMain.appendChild(hint);
 
@@ -6429,7 +6979,7 @@
     if (!state.memories.length) {
       var empty = document.createElement('div');
       empty.className = 'memory-empty';
-      empty.textContent = '星月命图还是空的。AI 会在聊到重要信息时自动点亮，你也可以在上面手动添加。';
+      empty.textContent = '星月命途还是空的。AI 会在聊到重要信息时自动点亮，你也可以在上面手动添加。';
       body.appendChild(empty);
       return;
     }
@@ -6471,21 +7021,21 @@
     var clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'mini-btn';
-    clear.textContent = '清空星月命图';
+    clear.textContent = '清空星月命途';
     clear.addEventListener('click', function () {
-      showAskSheet('清空星月命图', '将删除全部 ' + state.memories.length + ' 颗星点，且无法恢复。', '确认清空', function () {
+      showAskSheet('清空星月命途', '将删除全部 ' + state.memories.length + ' 颗星点，且无法恢复。', '确认清空', function () {
         state.memories = [];
         persistMemories();
         renderMemoryPage();
         updateMemoryEntry();
-        showToast('星月命图已清空');
+        showToast('星月命途已清空');
       });
     });
     actions.appendChild(clear);
     body.appendChild(actions);
   }
 
-  /* ---------------- 星忆：记忆星图（原创实现） ---------------- */
+  /* ---------------- 星忆：星月命途（原创实现） ---------------- */
 
   var skyState = {
     raf: 0,
@@ -6686,7 +7236,7 @@
 
   function openMemorySky() {
     if (!state.memories.length) {
-      showToast('星月命图还是空的，先点亮一颗星');
+      showToast('星月命途还是空的，先点亮一颗星');
     }
     openSubPage('memorySkyPage');
     setTimeout(startMemorySky, 60);
@@ -6709,6 +7259,11 @@
     lockDotsHtml();
     els.lockError.textContent = '';
     els.lockOverlay.hidden = false;
+    var biometric = false;
+    try {
+      biometric = !!(window.Android && window.Android.hasBiometric && window.Android.hasBiometric());
+    } catch (e) { biometric = false; }
+    if (els.lockBiometric) els.lockBiometric.hidden = !biometric;
   }
 
   function hideLockOverlay() {
@@ -6867,10 +7422,18 @@
       format: 'yaoguang-backup',
       version: 1,
       exportedAt: Date.now(),
-      sessions: state.sessions.filter(function (session) { return !session.private; }),
+      sessions: state.sessions.filter(function (session) { return !session.private; }).map(function (session) {
+        var copy = JSON.parse(JSON.stringify(session));
+        (copy.messages || []).forEach(function (message) {
+          if (!Array.isArray(message.images)) return;
+          message.images = message.images.map(resolveImageForApi).filter(Boolean);
+        });
+        return copy;
+      }),
       groups: state.groups,
       cards: state.cards,
       memories: state.memories,
+      knowledge: state.knowledge,
       settings: settings
     };
   }
@@ -6947,6 +7510,17 @@
       persistMemories();
       updateMemoryEntry();
 
+      var addedKnowledge = 0;
+      var existingKnowledgeIds = {};
+      state.knowledge.forEach(function (file) { existingKnowledgeIds[file.id] = true; });
+      (data.knowledge || []).forEach(function (file) {
+        if (!file || !file.id || existingKnowledgeIds[file.id]) return;
+        state.knowledge.push(file);
+        existingKnowledgeIds[file.id] = true;
+        addedKnowledge++;
+      });
+      if (addedKnowledge) persistKnowledge();
+
       var addedCards = 0;
       var existingCardIds = {};
       state.cards.forEach(function (card) { existingCardIds[card.id] = true; });
@@ -6998,6 +7572,17 @@
     if (pageId === 'devicePage') { refreshShellStatus(); renderDevicePage(); }
     if (pageId === 'privacyPage') renderPrivacyPage();
     if (pageId === 'memoryPage') renderMemoryPage();
+    if (pageId === 'knowledgePage') renderKnowledgePage();
+    if (pageId === 'providersPage' && els.providersBody && window.renderProviders) window.renderProviders(els.providersBody);
+    if (pageId === 'searchPage') renderSearchPage();
+    if (pageId === 'diagnosticsPage') {
+      var diagnosticsBody = $('diagnosticsBody');
+      if (diagnosticsBody && window.renderDiagnostics) window.renderDiagnostics(diagnosticsBody);
+    }
+    if (pageId === 'diagnosticsPage') {
+      var diagnosticsBody = $('diagnosticsBody');
+      if (diagnosticsBody && window.renderDiagnostics) window.renderDiagnostics(diagnosticsBody);
+    }
     if (pageId === 'memorySkyPage') setTimeout(startMemorySky, 60);
   }
 
@@ -7060,11 +7645,11 @@
     if (!hub || hub.dataset.built === '1') return;
 
     var sections = [
-      { title: 'AI', items: ['apiPage', 'promptPage', 'characterPage', 'memoryPage'] },
+      { title: 'AI', items: ['apiPage', 'providersPage', 'promptPage', 'characterPage', 'memoryPage', 'knowledgePage'] },
       { title: '能力', items: ['devicePage'] },
       { title: '外观', items: ['appearancePage'] },
-      { title: '通用', items: ['chatPage', 'privacyPage', 'diagnose'] },
-      { title: '帮助与关于', items: ['about', 'reset'] }
+      { title: '通用', items: ['chatPage', 'searchPage', 'privacyPage', 'diagnose'] },
+      { title: '帮助与关于', items: ['diagnosticsPage', 'about', 'reset'] }
     ];
 
     function findEntry(key) {
@@ -7114,6 +7699,59 @@
       });
     }
   }
+
+  function versionParts(version) {
+    return String(version || '').replace(/^v/i, '').split('.').map(function (part) {
+      return parseInt(part, 10) || 0;
+    });
+  }
+
+  function isNewerVersion(latest, current) {
+    var a = versionParts(latest);
+    var b = versionParts(current);
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+      var x = a[i] || 0;
+      var y = b[i] || 0;
+      if (x > y) return true;
+      if (x < y) return false;
+    }
+    return false;
+  }
+
+  function requestUpdateCheck(manual) {
+    if (!(window.Android && window.Android.checkUpdate)) {
+      if (manual) showError('当前环境不支持检查更新');
+      return;
+    }
+    if (manual) showToast('正在检查更新…');
+    try {
+      window.Android.checkUpdate(APP_VERSION);
+    } catch (e) {
+      if (manual) showError('检查更新失败');
+    }
+  }
+
+  window.__onUpdateInfo = function (jsonText) {
+    var data = {};
+    try { data = JSON.parse(jsonText || '{}'); } catch (e) { data = {}; }
+    try { localStorage.setItem('yg.lastUpdateCheck', String(Date.now())); } catch (e) { /* ignore */ }
+    var tag = data.tag_name || '';
+    var url = data.html_url || 'https://github.com/siyan99977-dotcom/shenyu/releases';
+    if (!tag || !isNewerVersion(tag, APP_VERSION)) {
+      showToast('当前已是最新版本');
+      return;
+    }
+    showAskSheet(
+      '发现新版本 ' + tag,
+      '当前版本 v' + APP_VERSION + '，最新版本 ' + tag + '。是否前往下载？',
+      '去下载',
+      function () { openExternal(url); }
+    );
+  };
+
+  window.__onUpdateError = function (message) {
+    /* 自动检查失败时静默 */
+  };
 
   function refreshBalance() {
     if (!els.balanceText) return;
@@ -7188,7 +7826,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.settings-entry[data-subpage]'), function (btn) {
       btn.addEventListener('click', function () {
         if (btn.dataset.subpage === 'memoryPage') {
-          // 星月命图默认直接进星图
+          // 星月命途默认直接进星图
           openMemoryMap();
         } else {
           openSubPage(btn.dataset.subpage);
@@ -7207,6 +7845,11 @@
       ['deviceBack', 'devicePage'],
       ['privacyBack', 'privacyPage'],
       ['memoryBack', 'memoryPage'],
+      ['knowledgeBack', 'knowledgePage'],
+      ['providersBack', 'providersPage'],
+      ['searchBack', 'searchPage'],
+      ['diagnosticsBack', 'diagnosticsPage'],
+      ['diagnosticsBack', 'diagnosticsPage'],
       ['skyBack', 'memorySkyPage']
     ].forEach(function (pair) {
       var back = document.getElementById(pair[0]);
@@ -7535,6 +8178,19 @@
     });
   }
   if (els.lockUnlockBtn) els.lockUnlockBtn.addEventListener('click', tryUnlock);
+  if (els.lockBiometric) {
+    els.lockBiometric.addEventListener('click', function () {
+      if (window.Android && window.Android.authenticateBiometric) {
+        try { window.Android.authenticateBiometric(); } catch (e) { showError('无法调用指纹/面容'); }
+      }
+    });
+  }
+  window.__onBiometricResult = function (granted) {
+    if (granted) {
+      hideLockOverlay();
+      showToast('已解锁');
+    }
+  };
   if (els.lockSwitch) {
     els.lockSwitch.addEventListener('click', function () {
       if (hasAppLock()) openPinSheet('verify');
@@ -7597,6 +8253,7 @@
   }
 
   if (els.balanceRefresh) els.balanceRefresh.addEventListener('click', refreshBalance);
+  if (els.checkUpdateBtn) els.checkUpdateBtn.addEventListener('click', function () { requestUpdateCheck(true); });
   if (els.skyBack) els.skyBack.addEventListener('click', function () {
     closeSubPage(els.memorySkyPage);
     stopMemorySky();
@@ -7645,6 +8302,15 @@
   if (els.skyDetailClose) els.skyDetailClose.addEventListener('click', hideSkyDetail);
   if (els.skyDetailDelete) els.skyDetailDelete.addEventListener('click', deleteSelectedSkyMemory);
 
+  if (els.memoryEditCancel) els.memoryEditCancel.addEventListener('click', closeMemoryEditSheet);
+  if (els.memoryEditBackdrop) els.memoryEditBackdrop.addEventListener('click', closeMemoryEditSheet);
+  if (els.memoryEditSave) els.memoryEditSave.addEventListener('click', saveMemoryEdit);
+  if (els.branchTreeClose) els.branchTreeClose.addEventListener('click', closeBranchTree);
+  if (els.branchTreeBackdrop) els.branchTreeBackdrop.addEventListener('click', closeBranchTree);
+  if (els.memoryGateBackdrop) els.memoryGateBackdrop.addEventListener('click', function () {
+    if (els.memoryGateBackdrop) els.memoryGateBackdrop.classList.remove('open');
+    if (els.memoryGateSheet) els.memoryGateSheet.classList.remove('open');
+  });
   if (els.memoryMapClose) els.memoryMapClose.addEventListener('click', closeMemoryMap);
   if (els.memoryMapFrame) {
     els.memoryMapFrame.addEventListener('load', function () {
@@ -7673,6 +8339,29 @@
       showError('当前环境不支持');
     }
   });
+
+  if (els.gestureSwitch) {
+    els.gestureSwitch.addEventListener('click', function () {
+      state.settings.gesturesEnabled = state.settings.gesturesEnabled === false;
+      saveSettings();
+      syncSettingUI();
+      showToast(state.settings.gesturesEnabled ? '手势导航已开启' : '手势导航已关闭');
+    });
+  }
+  if (els.preloadSwitch) {
+    els.preloadSwitch.addEventListener('click', function () {
+      state.settings.preloadStarMap = state.settings.preloadStarMap === false;
+      saveSettings();
+      syncSettingUI();
+    });
+  }
+  if (els.updateSwitch) {
+    els.updateSwitch.addEventListener('click', function () {
+      state.settings.autoUpdate = state.settings.autoUpdate === false;
+      saveSettings();
+      syncSettingUI();
+    });
+  }
 
   if (els.quoteClose) els.quoteClose.addEventListener('click', clearQuote);
   if (els.exportPdfBtn) els.exportPdfBtn.addEventListener('click', exportCurrentPdf);
@@ -7977,14 +8666,26 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '3.2.0';
+  var APP_VERSION = '4.1.2';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
+  restoreApiKey();
+  restoreLocalBackup();
+  applyActiveProvider();
+  window.addEventListener('yg:providers-changed', function () { applyActiveProvider(); });
   setupSettingsHub();
   buildSettingsCards();
   refreshBalance();
   // 启动后立即预加载，进入命图时基本不用等
   setTimeout(preloadMemoryMap, 250);
+
+  (function scheduleUpdateCheck() {
+    if (state.settings.autoUpdate === false) return;
+    var last = 0;
+    try { last = parseInt(localStorage.getItem('yg.lastUpdateCheck') || '0', 10) || 0; } catch (e) { last = 0; }
+    if (Date.now() - last < 24 * 3600 * 1000) return;
+    setTimeout(function () { requestUpdateCheck(false); }, 3500);
+  })();
   updateCharacterEntry();
   updateMemoryEntry();
   refreshShellStatus();

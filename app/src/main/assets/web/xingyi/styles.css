@@ -923,3 +923,24 @@ button { color: inherit; }
 #import-sheet {
   display: none !important;
 }
+
+
+/* 神羽·瑶光：星图内编辑/删除 */
+.detail-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.detail-action-btn {
+  flex: 1;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .06);
+  color: #e6f0ff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.detail-action-btn.danger { color: #ff9a9a; border-color: rgba(255, 120, 120, .35); }
+.detail-action-btn:active { background: rgba(255, 255, 255, .14); }

@@ -88,6 +88,14 @@
     });
   }
 
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.type !== "yg-memories-refresh") return;
+    if (typeof window.__ygRefreshMemories === "function") {
+      window.__ygRefreshMemories();
+    }
+  });
+
   window.MemoryConstellationHost = {
     pageReady: function () { return Promise.resolve({ ready: true }); },
     pageFailed: function () { return Promise.resolve({ accepted: true }); },

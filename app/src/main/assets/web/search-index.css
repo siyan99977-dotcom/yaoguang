@@ -1,0 +1,99 @@
+/* ===========================================================
+   神羽·瑶光 —— 全库搜索结果样式（search-index.js 可选 helper）
+   颜色 / 圆角全部复用 style.css 的设计 token，深色模式自动跟随。
+   类名统一用 yg-sr- / yg-search- 前缀，不影响现有页面。
+   =========================================================== */
+
+.yg-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.yg-sr-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--layer2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s var(--ease), border-color .18s var(--ease);
+}
+
+.yg-sr-item:active {
+  background: var(--hover);
+  border-color: var(--brand);
+}
+
+.yg-sr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.yg-sr-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.yg-sr-role {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ghost-fill);
+  color: var(--brand-text);
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.yg-sr-snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+  word-break: break-word;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.yg-sr-hl {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--ghost-fill);
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+.yg-search-empty {
+  padding: 18px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-m);
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 360px) {
+  .yg-sr-item { padding: 9px 10px; }
+  .yg-sr-snippet { -webkit-line-clamp: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yg-sr-item { transition: none; }
+}

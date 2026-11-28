@@ -13,6 +13,16 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.hardware.biometrics.BiometricManager
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -26,10 +36,10 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.util.Base64
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Looper
 import android.view.Gravity
 import android.webkit.JavascriptInterface
@@ -93,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private var keepAliveCount = 0
     private var isForeground = false
     private var pendingShareJson: String? = null
+    private var pendingWidgetAction: String? = null
     private var shareRequested = false
 
     @Synchronized
@@ -306,6 +317,7 @@ class MainActivity : ComponentActivity() {
         AppIcon.apply(this)
         AppIcon.scheduleNext(this)
         handleShareIntent(intent)
+        handleWidgetIntent(intent)
         Thread { runKeepAlive() }.start()
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
 
@@ -377,6 +389,10 @@ class MainActivity : ComponentActivity() {
                             pendingShareJson = null
                             callJs("window.__onSharedContent && window.__onSharedContent(" + JSONObject.quote(json) + ")")
                         }
+                        pendingWidgetAction?.let { action ->
+                            pendingWidgetAction = null
+                            callJs("window.__onWidgetAction && window.__onWidgetAction(" + JSONObject.quote(action) + ")")
+                        }
                     }
                 }
             }
@@ -431,6 +447,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
+        handleWidgetIntent(intent)
         Thread { runKeepAlive() }.start()
     }
 
@@ -964,7 +981,7 @@ class MainActivity : ComponentActivity() {
                     if (file.length() > 512 * 1024) throw IllegalStateException("文件超过 512 KB")
                     val text = file.readText()
                     webView.post {
-                        callJs("window.__onTextFile && window.__onTextFile(${JSONObject.quote(text)})")
+                        callJs("window.__onTextFile && window.__onTextFile(${JSONObject.quote(text)}, ${JSONObject.quote(path)})")
                     }
                 } catch (e: Exception) {
                     webView.post {
@@ -1523,6 +1540,175 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun tryKeepAlive(): String = runKeepAlive().toString()
 
+        private fun apiKeyCipher(): SecretKey {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (keyStore.getKey("yaoguang_api_key", null) as? SecretKey)?.let { return it }
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    "yaoguang_api_key",
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setUserAuthenticationRequired(false)
+                    .build()
+            )
+            return generator.generateKey()
+        }
+
+        @JavascriptInterface
+        fun saveApiKey(key: String) {
+            try {
+                val prefs = getSharedPreferences("yaoguang_chrome", Context.MODE_PRIVATE)
+                val trimmed = key.trim()
+                if (trimmed.isEmpty()) {
+                    prefs.edit().remove("api_key_enc").apply()
+                    return
+                }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, apiKeyCipher())
+                val encrypted = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+                val packed = ByteArray(cipher.iv.size + encrypted.size)
+                System.arraycopy(cipher.iv, 0, packed, 0, cipher.iv.size)
+                System.arraycopy(encrypted, 0, packed, cipher.iv.size, encrypted.size)
+                prefs.edit()
+                    .putString("api_key_enc", Base64.encodeToString(packed, Base64.NO_WRAP))
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun loadApiKey(): String {
+            return try {
+                val prefs = getSharedPreferences("yaoguang_chrome", Context.MODE_PRIVATE)
+                val packed = prefs.getString("api_key_enc", "").orEmpty()
+                if (packed.isEmpty()) return ""
+                val bytes = Base64.decode(packed, Base64.NO_WRAP)
+                if (bytes.size < 13) return ""
+                val iv = bytes.copyOfRange(0, 12)
+                val encrypted = bytes.copyOfRange(12, bytes.size)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, apiKeyCipher(), GCMParameterSpec(128, iv))
+                String(cipher.doFinal(encrypted), Charsets.UTF_8)
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun saveImageData(dataUrl: String): String {
+            return try {
+                val comma = dataUrl.indexOf(',')
+                if (comma < 0) return ""
+                val header = dataUrl.substring(0, comma)
+                val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
+                val ext = when {
+                    header.contains("image/png") -> "png"
+                    header.contains("image/webp") -> "webp"
+                    else -> "jpg"
+                }
+                val dir = File(filesDir, "images").apply { mkdirs() }
+                val file = File(dir, "img_" + System.currentTimeMillis() + "_" + (bytes.size % 100000) + "." + ext)
+                file.writeBytes(bytes)
+                file.absolutePath
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun readImageData(path: String): String {
+            return try {
+                val clean = path.removePrefix("file://")
+                val file = File(clean)
+                if (!file.exists()) return ""
+                val mime = when (file.extension.lowercase()) {
+                    "png" -> "image/png"
+                    "webp" -> "image/webp"
+                    else -> "image/jpeg"
+                }
+                "data:" + mime + ";base64," + Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun deleteImageData(path: String) {
+            try { File(path.removePrefix("file://")).delete() } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun saveLocalBackup(json: String) {
+            try {
+                getSharedPreferences("yaoguang_chrome", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("local_backup", json)
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun loadLocalBackup(): String {
+            return try {
+                getSharedPreferences("yaoguang_chrome", Context.MODE_PRIVATE)
+                    .getString("local_backup", "").orEmpty()
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun hasBiometric(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+            return try {
+                val manager = getSystemService(BiometricManager::class.java)
+                manager != null &&
+                    manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+                    BiometricManager.BIOMETRIC_SUCCESS
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun authenticateBiometric() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    callJs("window.__onBiometricResult && window.__onBiometricResult(false)")
+                    return@runOnUiThread
+                }
+                try {
+                    val executor = ContextCompat.getMainExecutor(this@MainActivity)
+                    val prompt = BiometricPrompt.Builder(this@MainActivity)
+                        .setTitle("解锁星月命途")
+                        .setSubtitle("使用指纹或面容解锁")
+                        .setNegativeButton("使用密码", executor) { _, _ ->
+                            callJs("window.__onBiometricResult && window.__onBiometricResult(false)")
+                        }
+                        .build()
+                    prompt.authenticate(
+                        CancellationSignal(),
+                        executor,
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                                callJs("window.__onBiometricResult && window.__onBiometricResult(true)")
+                            }
+
+                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                                callJs("window.__onBiometricResult && window.__onBiometricResult(false)")
+                            }
+                        }
+                    )
+                } catch (e: Exception) {
+                    callJs("window.__onBiometricResult && window.__onBiometricResult(false)")
+                }
+            }
+        }
+
         @JavascriptInterface
         fun requestBatteryExemption() {
             runOnUiThread {
@@ -1544,6 +1730,46 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun checkUpdate(currentVersion: String) {
+            Thread {
+                try {
+                    val request = Request.Builder()
+                        .url("https://api.github.com/repos/siyan99977-dotcom/shenyu/releases/latest")
+                        .header("User-Agent", "yaoguang-updater")
+                        .header("Accept", "application/vnd.github+json")
+                        .get()
+                        .build()
+                    val client = streamClient.newBuilder()
+                        .connectTimeout(15, TimeUnit.SECONDS)
+                        .readTimeout(20, TimeUnit.SECONDS)
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        val text = response.body?.string().orEmpty()
+                        if (response.isSuccessful) {
+                            webView.post {
+                                callJs("window.__onUpdateInfo && window.__onUpdateInfo(" + JSONObject.quote(text) + ")")
+                            }
+                        } else {
+                            webView.post {
+                                callJs(
+                                    "window.__onUpdateError && window.__onUpdateError(" +
+                                        JSONObject.quote("HTTP " + response.code) + ")"
+                                )
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    webView.post {
+                        callJs(
+                            "window.__onUpdateError && window.__onUpdateError(" +
+                                JSONObject.quote(e.message ?: "检查更新失败") + ")"
+                        )
+                    }
+                }
+            }.start()
         }
 
         @JavascriptInterface
@@ -1799,6 +2025,17 @@ class MainActivity : ComponentActivity() {
         val digest = MessageDigest.getInstance("SHA-256")
         return digest.digest(("yaoguang-lock|$pin").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        val action = intent?.getStringExtra(WidgetProvider.EXTRA_ACTION) ?: return
+        intent.removeExtra(WidgetProvider.EXTRA_ACTION)
+        if (action != WidgetProvider.ACTION_NEW_CHAT && action != WidgetProvider.ACTION_LAST_CHAT) return
+        if (::webView.isInitialized && pageReady) {
+            callJs("window.__onWidgetAction && window.__onWidgetAction(" + JSONObject.quote(action) + ")")
+        } else {
+            pendingWidgetAction = action
+        }
     }
 
     private fun handleShareIntent(intent: Intent?) {

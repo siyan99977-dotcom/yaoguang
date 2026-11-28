@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#040810">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>记忆星图 · 神羽·瑶光</title>
+  <title>星月命途 · 神羽·瑶光</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="app-shell">
-    <canvas id="sky" aria-label="记忆星图"></canvas>
+    <canvas id="sky" aria-label="星月命途"></canvas>
     <div class="nebula nebula-a" aria-hidden="true"></div>
     <div class="nebula nebula-b" aria-hidden="true"></div>
 
@@ -18,7 +18,7 @@
       <div class="brand-block">
         <div class="brand-mark" aria-hidden="true"><span></span><i></i></div>
         <div>
-          <h1>记忆星图</h1>
+          <h1>星月命途</h1>
           <p id="scope-label">全部星点</p>
         </div>
       </div>
@@ -69,7 +69,7 @@
     <section class="empty-state hidden" id="empty-state">
       <div class="empty-orbit" aria-hidden="true"><span></span></div>
       <h2>这片星域还很安静</h2>
-      <p id="empty-copy">星月命图里还没有点亮任何记忆。</p>
+      <p id="empty-copy">星月命途里还没有点亮任何记忆。</p>
       <button class="primary-button" id="empty-refresh" type="button">
         <i data-lucide="refresh-cw"></i><span>重新读取</span>
       </button>
@@ -91,6 +91,10 @@
         <div class="meta-row" id="detail-meta"></div>
         <p class="detail-content" id="detail-content"></p>
         <div class="tag-list" id="detail-tags"></div>
+        <div class="detail-actions">
+          <button class="detail-action-btn" id="detail-edit" type="button">编辑</button>
+          <button class="detail-action-btn danger" id="detail-delete" type="button">删除</button>
+        </div>
         <section class="related-block">
           <div class="section-label">
             <span>相连的记忆</span>

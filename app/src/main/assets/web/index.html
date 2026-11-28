@@ -8,6 +8,12 @@
 <link rel="stylesheet" href="fonts/kai.css">
 <link rel="stylesheet" href="fonts/xingkai.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="diagnostics.css">
+<link rel="stylesheet" href="providers.css">
+<link rel="stylesheet" href="search-index.css">
+<link rel="stylesheet" href="branch-tree.css">
+<link rel="stylesheet" href="memory-gate.css">
+<link rel="stylesheet" href="knowledge-engine.css">
 <script>
   /* 首帧之前就把主题定下来，避免启动闪一下 */
   (function () {
@@ -109,7 +115,51 @@
     <button class="scroll-bottom" id="scrollBottomBtn" aria-label="回到底部">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
     </button>
-  </main>
+  <!-- 多 Provider -->
+<section class="page page-sub" id="providersPage" aria-label="多 Provider">
+  <header class="page-head">
+    <button class="icon-btn" id="providersBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">多 Provider</h2>
+  </header>
+  <div class="page-body" id="providersBody"></div>
+</section>
+
+<!-- 全库搜索 -->
+<section class="page page-sub" id="searchPage" aria-label="全库搜索">
+  <header class="page-head">
+    <button class="icon-btn" id="searchBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">全库搜索</h2>
+  </header>
+  <div class="page-body" id="searchBody"></div>
+</section>
+
+<!-- 诊断信息 -->
+<section class="page page-sub" id="diagnosticsPage" aria-label="诊断信息">
+  <header class="page-head">
+    <button class="icon-btn" id="diagnosticsBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">诊断信息</h2>
+  </header>
+  <div class="page-body" id="diagnosticsBody"></div>
+</section>
+
+<!-- 对话分支树 -->
+<div class="backdrop" id="branchTreeBackdrop"></div>
+<div class="sheet sheet-lg" id="branchTreeSheet" role="dialog" aria-label="对话分支树">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title">对话分支树</div>
+  <div class="branch-tree-body" id="branchTreeBody"></div>
+  <div class="pin-actions"><button class="mini-btn" id="branchTreeClose" type="button">关闭</button></div>
+</div>
+
+<!-- 记忆确认 -->
+<div class="backdrop" id="memoryGateBackdrop"></div>
+<div class="sheet sheet-sm" id="memoryGateSheet" role="dialog" aria-label="确认记忆">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title">要记住吗？</div>
+  <div id="memoryGateBody"></div>
+</div>
+
+</main>
 
   <!-- 历史对话抽屉 -->
   <div class="backdrop drawer-backdrop" id="drawerBackdrop"></div>
@@ -299,6 +349,7 @@
       <button class="lock-key ghost" data-key="del">⌫</button>
     </div>
     <button class="lock-unlock" id="lockUnlockBtn">解锁</button>
+    <button class="lock-biometric" id="lockBiometric" hidden>指纹 / 面容解锁</button>
   </div>
 </div>
 
@@ -315,15 +366,15 @@
   </div>
 </div>
 
-<!-- 记忆星图 -->
+<!-- 星月命途 -->
 <div class="memory-map-overlay" id="memoryMapOverlay" hidden>
   <div class="memory-map-bar">
     <button class="mini-btn" id="memoryMapClose" type="button">关闭</button>
-    <span>星月命图</span>
+    <span>星月命途</span>
     <span class="memory-map-spacer"></span>
     <button class="mini-btn" id="memoryMapManage" type="button">管理</button>
   </div>
-  <iframe id="memoryMapFrame" title="星月命图"></iframe>
+  <iframe id="memoryMapFrame" title="星月命途"></iframe>
   <div class="memory-map-splash" id="memoryMapSplash">
     <svg class="mm-beidou" viewBox="0 0 120 120" aria-hidden="true">
       <g class="mm-lines">
@@ -342,7 +393,7 @@
       <circle class="mm-alkaid" cx="20" cy="98" r="6.4" />
       <circle class="mm-core" cx="20" cy="98" r="2.4" />
     </svg>
-    <div class="mm-title">星月命图</div>
+    <div class="mm-title">星月命途</div>
     <div class="mm-sub">点亮你的记忆星海</div>
   </div>
 </div>
@@ -434,8 +485,12 @@
       <span class="settings-entry-main"><span class="settings-entry-title">提示词</span><span class="settings-entry-sub">自定义提示词与一键导入</span></span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
+    <button class="settings-entry" data-subpage="knowledgePage">
+      <span class="settings-entry-main"><span class="settings-entry-title">本地知识库</span><span class="settings-entry-sub" id="knowledgeEntrySub">导入 txt / md 作为本地资料</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
     <button class="settings-entry" data-subpage="memoryPage">
-      <span class="settings-entry-main"><span class="settings-entry-title">星月命图</span><span class="settings-entry-sub" id="memoryEntrySub">未启用</span></span>
+      <span class="settings-entry-main"><span class="settings-entry-title">星月命途</span><span class="settings-entry-sub" id="memoryEntrySub">未启用</span></span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="settings-entry" data-subpage="privacyPage">
@@ -444,6 +499,18 @@
     </button>
     <button class="settings-entry" data-subpage="devicePage">
       <span class="settings-entry-main"><span class="settings-entry-title">设备命令</span><span class="settings-entry-sub" id="deviceEntrySub">关闭 · 通过 Root / Shizuku 执行手机命令</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="providersPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">多 Provider</span><span class="settings-entry-sub">多组 Base URL、Key、模型，随时切换</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="searchPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">全库搜索</span><span class="settings-entry-sub">索引全部会话与消息，快速定位</span></span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="settings-entry" data-subpage="diagnosticsPage">
+      <span class="settings-entry-main"><span class="settings-entry-title">诊断信息</span><span class="settings-entry-sub">版本、存储、会话规模与崩溃日志</span></span>
       <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="settings-entry" data-subpage="characterPage">
@@ -564,6 +631,30 @@
       <button class="switch" id="compactSwitch" role="switch" aria-checked="true"><span></span></button>
     </div>
 
+    <div class="field row-field">
+      <div>
+        <div class="field-label">手势导航</div>
+        <div class="field-hint">右滑打开历史、左滑关闭、页面右滑返回；关闭后可避免与系统返回手势冲突</div>
+      </div>
+      <button class="switch" id="gestureSwitch" role="switch" aria-checked="true"><span></span></button>
+    </div>
+
+    <div class="field row-field">
+      <div>
+        <div class="field-label">预加载星月命途</div>
+        <div class="field-hint">启动后在后台加载星图，进入更快；关闭可省一点内存</div>
+      </div>
+      <button class="switch" id="preloadSwitch" role="switch" aria-checked="true"><span></span></button>
+    </div>
+
+    <div class="field row-field">
+      <div>
+        <div class="field-label">自动检查更新</div>
+        <div class="field-hint">启动时查询 GitHub Releases，有新版本会提示</div>
+      </div>
+      <button class="switch" id="updateSwitch" role="switch" aria-checked="true"><span></span></button>
+    </div>
+
     <label class="field" id="effortField">
       <span class="field-label">思考强度</span>
       <div class="effort-slider" id="effortSlider" role="slider" tabindex="0"
@@ -674,16 +765,25 @@
   <div class="page-body" id="characterBody"></div>
 </section>
 
-<!-- 星月命图（管理页） -->
-<section class="page page-sub" id="memoryPage" aria-label="星月命图">
+<!-- 本地知识库 -->
+<section class="page page-sub" id="knowledgePage" aria-label="本地知识库">
+  <header class="page-head">
+    <button class="icon-btn" id="knowledgeBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 class="page-title">本地知识库</h2>
+  </header>
+  <div class="page-body" id="knowledgeBody"></div>
+</section>
+
+<!-- 星月命途（管理页） -->
+<section class="page page-sub" id="memoryPage" aria-label="星月命途">
   <header class="page-head">
     <button class="icon-btn" id="memoryBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <h2 class="page-title">星月命图 · 管理</h2>
+    <h2 class="page-title">星月命途 · 管理</h2>
   </header>
   <div class="page-body" id="memoryBody"></div>
 </section>
 
-<!-- 星忆（记忆星图，整页） -->
+<!-- 星忆（星月命途，整页） -->
 <section class="page page-sub page-sky" id="memorySkyPage" aria-label="星忆">
   <header class="page-head">
     <button class="icon-btn" id="skyBack" aria-label="返回"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -845,7 +945,7 @@
         <circle class="beidou-core" cx="18" cy="88" r="2.4" />
       </svg>
       <div class="about-name">神羽 · 瑶光</div>
-      <div class="about-version" id="aboutVersion">v3.2.0</div>
+      <div class="about-version" id="aboutVersion">v4.1.2</div>
       <div class="about-desc">开源、免登录、可独立运行的 DeepSeek 第三方客户端</div>
 
       <div class="about-author-card">
@@ -875,6 +975,11 @@
         <li>应用图标：沿用昼夜双图标（四芒星）；关于页北斗七星为自绘装饰图形</li>
       </ul>
     </div>
+
+    <button class="about-entry" id="checkUpdateBtn">
+      <span>检查更新</span>
+      <svg class="ico tiny chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
 
     <div class="about-section">
       <div class="about-section-title">免责声明</div>
@@ -932,6 +1037,12 @@
 </div>
 
 <script src="i18n.js"></script>
+<script src="diagnostics.js"></script>
+<script src="providers.js"></script>
+<script src="search-index.js"></script>
+<script src="branch-tree.js"></script>
+<script src="memory-gate.js"></script>
+<script src="knowledge-engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

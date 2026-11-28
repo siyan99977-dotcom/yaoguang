@@ -1,0 +1,125 @@
+/* ===========================================================
+   神羽·瑶光 —— 本地知识库增强样式
+   配合 knowledge-engine.js 使用（主要用于可选的 renderHits 预览）。
+   颜色 / 圆角 / 阴影全部取自 style.css 的设计 token，
+   深色模式自动跟随 html[data-theme="dark"]，无需额外覆盖。
+   =========================================================== */
+
+.yg-knowledge {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 标题区 ---------- */
+
+.yg-kn-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 2px;
+}
+
+.yg-kn-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.yg-kn-sub {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+/* ---------- 命中卡片 ---------- */
+
+.yg-kn-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--sidebar);
+}
+
+.yg-kn-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--text-3);
+}
+
+.yg-kn-file {
+  color: var(--brand-text);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.yg-kn-heading {
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+.yg-kn-score {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--inline-code);
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.yg-kn-text {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 19px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  /* 预览最多显示 6 行，完整内容仍以 buildBlock 注入为准 */
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- 空态 ---------- */
+
+.yg-kn-empty {
+  padding: 22px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-m);
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---------- 注入块（如需在页面上展示 buildBlock 文本） ---------- */
+
+.yg-knowledge-block {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--brand);
+  border-radius: var(--radius-s);
+  background: var(--inline-code);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}

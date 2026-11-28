@@ -597,6 +597,20 @@
   }
 
   document.getElementById("detail-close").addEventListener("click", function () { closeDetail(); });
+  document.getElementById("detail-edit").addEventListener("click", function () {
+    var memory = state.memories.find(function (item) { return item.id === state.selectedId; });
+    if (!memory) return;
+    try {
+      window.parent.postMessage({ type: "yg-memory-edit", id: memory.id, text: memory.content || memory.title }, "*");
+    } catch (e) { /* ignore */ }
+  });
+  document.getElementById("detail-delete").addEventListener("click", function () {
+    var memory = state.memories.find(function (item) { return item.id === state.selectedId; });
+    if (!memory) return;
+    try {
+      window.parent.postMessage({ type: "yg-memory-delete", id: memory.id, text: memory.content || memory.title }, "*");
+    } catch (e) { /* ignore */ }
+  });
   document.getElementById("recenter-button").addEventListener("click", function () {
     closeDetail();
     if (engine) engine.fit(true);
@@ -670,4 +684,11 @@
     exposeEngineForDiagnostics();
     load("bootstrap");
   });
+
+  // 神羽·瑶光：父页面编辑后局部刷新，不整页重载
+  window.__ygRefreshMemories = function () {
+    try {
+      load("refresh", { roleId: state.roleId, query: state.query });
+    } catch (e) { /* ignore */ }
+  };
 }());
