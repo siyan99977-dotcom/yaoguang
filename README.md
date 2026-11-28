@@ -2,7 +2,7 @@
 
 **开源、免登录、可独立运行的 DeepSeek 第三方 Android 客户端**
 
-版本：**4.3.0** ｜ 包名：`com.siyan.shenyu.yaoguang`
+版本：**4.3.1** ｜ 包名：`com.siyan.shenyu.yaoguang`
 最低系统：Android 8.0（API 26）｜ 许可：MIT
 作者：siyan ｜ 文档：[使用说明](docs/使用说明.md) · [发布指南](docs/发布指南.md) · [更新记录](CHANGELOG.md)
 
@@ -137,7 +137,7 @@
 
 ## 下载
 
-- 正式签名版：GitHub Releases → `yaoguang-v4.3.0-release.apk`
+- 正式签名版：GitHub Releases → `yaoguang-v4.3.1-release.apk`
 - release 签名与 debug 不同，不能直接覆盖安装 debug 版；请先导出备份再卸载旧版
 
 ## 构建

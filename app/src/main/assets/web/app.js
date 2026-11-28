@@ -2169,7 +2169,9 @@
       open: false
     };
 
+    h.userToggledThinking = false;
     h.thinkingHead.addEventListener('click', function () {
+      h.userToggledThinking = true;
       h.open = !h.open;
       h.thinking.classList.toggle('open', h.open);
     });
@@ -2199,6 +2201,11 @@
     if (h.reasoning) {
       h.thinking.hidden = false;
       h.thinkingText.textContent = h.reasoning;
+      // 默认展开思考过程，生成结束后也不自动折叠；用户手动点过才尊重用户选择
+      if (!h.userToggledThinking) {
+        h.open = true;
+        h.thinking.classList.add('open');
+      }
     }
     h.thinking.classList.toggle('thinking-live', h.streaming && !h.content);
     h.thinkingTitle.textContent = thinkingTitleFor(h);
@@ -8707,7 +8714,7 @@
   }
   window.addEventListener('resize', syncComposerSpace);
 
-  var APP_VERSION = '4.3.0';
+  var APP_VERSION = '4.3.1';
   if (els.aboutVersion) els.aboutVersion.textContent = 'v' + APP_VERSION;
 
   restoreApiKey();
