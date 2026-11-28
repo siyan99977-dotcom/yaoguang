@@ -1,4 +1,4 @@
-# 神羽 · 瑶光 / Shenyu Yaoguang
+# 神羽 · 瑶光
 
 **开源、免登录、可独立运行的 DeepSeek 第三方 Android 客户端**
 **Open-source, login-free, standalone DeepSeek client for Android**
